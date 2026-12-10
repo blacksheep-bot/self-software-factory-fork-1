@@ -313,12 +313,34 @@ Rules:
 - Commit your changes.`;
 };
 
+// Per-task retry limit: logs/attempts.json counts how many workers each task
+// has had. A task still queued after MAX_ATTEMPTS is moved to a sibling
+// blocked/ dir and a note goes to outbox/ for the human. Delete the task's
+// entry in attempts.json (and move it back) to retry.
+const MAX_ATTEMPTS = 3;
+const ATTEMPTS = "logs/attempts.json";
+const attempts: Record<string, number> = (await Bun.file(ATTEMPTS).exists()) ? await Bun.file(ATTEMPTS).json().catch(() => ({})) : {};
+const blocked: string[] = [];
+
 const started_: string[] = [];
 for (const { dir, file } of tasks) {
   const task = `${dir}/${file}`;
   const state = await readState();
   if (state.slots.some((s) => s.task === task)) continue;
   if (await Bun.file(STOP).exists()) break; // budget spent while reaping
+  if ((attempts[task] ?? 0) >= MAX_ATTEMPTS) {
+    const blockedDir = dir.replace(/queue$/, "blocked");
+    await $`mkdir -p ${blockedDir} outbox`;
+    await $`git mv ${task} ${blockedDir}/${file}`.quiet().nothrow();
+    await Bun.write(`outbox/blocked-${file}`, `# Blocked: ${task}
+
+${attempts[task]} attempts without finishing; moved to ${blockedDir}/${file}.
+Read the notes on the task, then move it back to ${dir}/ and remove its entry from ${ATTEMPTS} to retry.
+`);
+    blocked.push(task);
+    console.log(`Blocked ${task} after ${attempts[task]} attempts.`);
+    continue;
+  }
   if (freeSlotId(state) === null) break;
   const slot = await claimSlot(task);
   if (!slot) continue;
@@ -330,13 +352,16 @@ for (const { dir, file } of tasks) {
   });
   proc.unref();
   await setPid(slot.id, proc.pid);
+  attempts[task] = (attempts[task] ?? 0) + 1;
+  await $`mkdir -p logs`;
+  await Bun.write(ATTEMPTS, JSON.stringify(attempts, null, 2) + "\n");
   started_.push(`slot ${slot.id} ${task}`);
   console.log(`Slot ${slot.id}: started ${task} (pid ${proc.pid}) in ${slot.worktree}`);
 }
 
 const final = await readState();
 await Bun.write(STATUS, JSON.stringify({ slots: final.slots, at: new Date().toISOString() }, null, 2) + "\n");
-await logEntry("workers", `reaped: ${reaped.join(", ") || "none"}; merged: ${merged.join(", ") || "none"}; started: ${started_.join(", ") || "none"}; running: ${running(final).length}; waiting-merge: ${waitingMerge(final).length}`);
+await logEntry("workers", `reaped: ${reaped.join(", ") || "none"}; merged: ${merged.join(", ") || "none"}; started: ${started_.join(", ") || "none"}; blocked: ${blocked.join(", ") || "none"}; running: ${running(final).length}; waiting-merge: ${waitingMerge(final).length}`);
 if ((await $`git status --porcelain`.text()).trim()) {
   await $`git add -A`;
   await $`git commit -m ${"ralph: slots"}`;
