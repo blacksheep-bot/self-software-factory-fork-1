@@ -9,6 +9,7 @@ import { pickDept, pendingMail } from "./route";
 import { idleRatio, headToWake } from "./idle";
 import { makeLock } from "./lock";
 import { OUTCOMES_LOG, testsAdded } from "./outcomes";
+import { doneWhenWarning } from "./donewhen";
 
 const SLEEP_MINUTES = 5;
 // Performance tuners edit tuning.json (see PLAN.md "Performance tuners").
@@ -520,6 +521,8 @@ for (const task of picked) {
   if (freeSlotId(await readState(), MAX_SLOTS) === null) break;
   const slot = await claimSlot(task);
   if (!slot) continue;
+  const dwWarn = doneWhenWarning(task, await Bun.file(task).text().catch(() => ""));
+  if (dwWarn) console.warn(dwWarn);
   const prompt = await workerPrompt(dir, file);
   await $`mkdir -p logs/slots`;
   const out = Bun.file(`${process.cwd()}/logs/slots/slot-${slot.id}.log`);
