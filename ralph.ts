@@ -329,6 +329,26 @@ for (const s of waitingMerge(await readState())) {
 }
 if (merged.length) await logPush(await push());
 
+// Named agents: agents/<name>.md has up to PERSONALITY_SLOTS bullet lines
+// under "## Personality", each cut to PERSONALITY_CHARS. A task names its
+// agent with "agent: <name>"; else the department's first listed agent.
+const PERSONALITY_SLOTS = 5;
+const PERSONALITY_CHARS = 200;
+const pickAgent = async (body: string, dept: string | undefined) => {
+  const named = body.match(/^agent:\s*([\w-]+)/m)?.[1];
+  if (named) return named;
+  if (!dept) return undefined;
+  const head = await Bun.file(`departments/${dept}/head.md`).text().catch(() => "");
+  return head.split(/^## Agents\s*$/m)[1]?.match(/^- ([\w-]+)/m)?.[1];
+};
+const personality = async (name: string | undefined) => {
+  if (!name) return "";
+  const text = await Bun.file(`agents/${name}.md`).text().catch(() => "");
+  const section = text.split(/^## Personality\s*$/m)[1]?.split(/^## /m)[0] ?? "";
+  const slots = section.split("\n").filter((l) => l.startsWith("- ")).slice(0, PERSONALITY_SLOTS).map((l) => l.slice(0, PERSONALITY_CHARS + 2));
+  return slots.length ? `You are ${name}.\n${slots.join("\n")}\n\n` : `You are ${name}.\n\n`;
+};
+
 // Claim: start workers for the next queued tasks not already in a slot.
 const workerPrompt = async (dir: string, file: string) => {
   const task = `${dir}/${file}`;
@@ -341,7 +361,8 @@ const workerPrompt = async (dir: string, file: string) => {
     const msgs = (await readdir(mb).catch(() => [] as string[])).filter((f) => !f.startsWith("."));
     if (msgs.length) mailboxNote = `\n\nYour department's mailbox (${mb}/) has human messages: ${msgs.join(", ")}. Read them; once handled, move them to ${mb}/read/.`;
   }
-  return `You are one iteration of a self-building software factory.
+  const persona = await personality(await pickAgent(body, deptMatch?.[1]));
+  return `${persona}You are one iteration of a self-building software factory.
 Read PLAN.md for the design.
 
 Your task (${task}):

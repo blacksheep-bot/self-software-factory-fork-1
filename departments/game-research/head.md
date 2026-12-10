@@ -3,3 +3,7 @@
 ## Goal
 
 Make the game fun.
+
+## Agents
+
+- marlo
