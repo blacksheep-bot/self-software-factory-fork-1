@@ -7,3 +7,7 @@ Done when: the viewer shows a sparkline that updates each tick, with a test for 
 ## Merge conflict (2026-12-10T05:28:33.701Z)
 
 Branch `slot/4/180-population-sparkline` conflicts with main. Resume it: `git merge main` in that branch, resolve the conflicts, then finish the task.
+
+## Merge conflict (2026-12-10T05:30:44.662Z)
+
+Branch `slot/2/180-population-sparkline` conflicts with main. Resume it: `git merge main` in that branch, resolve the conflicts, then finish the task.
