@@ -31,3 +31,23 @@ test("lenia frontend draws cells", async () => {
   expect(Number(els.mass.textContent)).toBeGreaterThan(0);
   expect(rects).toBeGreaterThan(1);
 });
+
+test("pause stops advancing, step advances exactly one", async () => {
+  const out = await Bun.build({ entrypoints: [import.meta.dir + "/frontend.ts"], target: "browser" });
+  const code = await out.outputs[0]!.text();
+  const ctx = { fillStyle: "", fillRect: () => {} };
+  const els: Record<string, any> = {};
+  const document = { getElementById: (id: string) => (els[id] ??= { textContent: "", getContext: () => ctx }) };
+  let tick = () => {};
+  new Function("document", "setInterval", code)(document, (f: () => void) => { tick = f; return 0; });
+  tick();
+  expect(els.step.textContent).toBe("1");
+  els.pause.onclick();
+  tick(); tick();
+  expect(els.step.textContent).toBe("1");
+  els.stepbtn.onclick();
+  expect(els.step.textContent).toBe("2");
+  els.pause.onclick();
+  tick();
+  expect(els.step.textContent).toBe("3");
+});

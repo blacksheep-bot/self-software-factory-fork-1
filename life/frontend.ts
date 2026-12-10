@@ -19,4 +19,9 @@ function draw() {
   $("live").textContent = String(liveCount(g));
 }
 draw();
-setInterval(() => { g = step(g); n++; draw(); }, TICK_MS);
+let paused = false;
+const advance = () => { g = step(g); n++; draw(); };
+const pauseBtn = $("pause") as HTMLButtonElement;
+pauseBtn.onclick = () => { paused = !paused; pauseBtn.textContent = paused ? "resume" : "pause"; };
+($("stepbtn") as HTMLButtonElement).onclick = () => advance();
+setInterval(() => { if (!paused) advance(); }, TICK_MS);
