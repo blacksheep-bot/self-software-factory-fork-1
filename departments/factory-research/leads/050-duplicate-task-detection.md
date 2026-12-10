@@ -1,5 +1,5 @@
 # Detecting duplicate tasks across queues
-status: open
+status: researched
 ## Notes
 engineering queue holds both 020-outcome-log and 030-outcome-log. How do heads avoid queueing duplicate work?
 
