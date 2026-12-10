@@ -5,7 +5,7 @@ import { $ } from "bun";
 import { appendFile, readdir } from "node:fs/promises";
 import { TUNER_GAP, tunerDue, tuneDue } from "./tasklog";
 import { prioritise, RESEARCH_DEPTS, type DeptQueue } from "./prioritise";
-import { MAX_SLOTS as DEFAULT_MAX_SLOTS, claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, releaseSlot, running, setPid, waitingMerge } from "./slots";
+import { MAX_SLOTS as DEFAULT_MAX_SLOTS, claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, releaseSlot, running, setPid, taskInFlight, waitingMerge } from "./slots";
 import { pickDept, pendingMail } from "./route";
 import { idleRatio, headToWake } from "./idle";
 import { makeLock } from "./lock";
@@ -479,7 +479,7 @@ for (const { dir, file } of tasks) {
   const task = `${dir}/${file}`;
   if (!(await Bun.file(task).exists())) continue; // moved to done by a merge this iteration
   const state = await readState();
-  if (state.slots.some((s) => s.task === task)) continue;
+  if (taskInFlight(state, task)) continue;
   if (file.endsWith("-performance-tuner.md") && !tunerDue(taskLog)) { console.log(`Skip ${task}: fewer than ${TUNER_GAP} iterations since last tuner.`); continue; }
   if ((attempts[task] ?? 0) >= MAX_ATTEMPTS) {
     const blockedDir = dir.replace(/queue$/, "blocked");

@@ -46,9 +46,12 @@ export function branchFor(id: number, task: string): string {
 // Claim a free slot for a task: create its worktree and branch from HEAD and
 // record it as running. Returns null if every slot is busy or the task is
 // already in a slot.
+// A task file is in flight if any slot (running or waiting-merge) holds it.
+export const taskInFlight = (state: SlotState, task: string) => state.slots.some((s) => s.task === task);
+
 export async function claimSlot(task: string, file = STATE_FILE): Promise<Slot | null> {
   const state = await readState(file);
-  if (state.slots.some((s) => s.task === task)) return null;
+  if (taskInFlight(state, task)) return null;
   const id = freeSlotId(state);
   if (id === null) return null;
   const branch = branchFor(id, task);
