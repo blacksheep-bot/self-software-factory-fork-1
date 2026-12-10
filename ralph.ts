@@ -6,7 +6,7 @@ import { $ } from "bun";
 import { appendFile, readdir } from "node:fs/promises";
 import { TUNER_GAP, tunerDue, tuneDue } from "./tasklog";
 import { prioritise, RESEARCH_DEPTS, type DeptQueue } from "./prioritise";
-import { MAX_SLOTS as DEFAULT_MAX_SLOTS, claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, releaseSlot, running, setPid, taskInFlight, waitingMerge } from "./slots";
+import { MAX_SLOTS as DEFAULT_MAX_SLOTS, claimSlot, freeSlotId, isAlive, killIfOverdue, markWaitingMerge, readState, releaseSlot, running, setPid, taskInFlight, waitingMerge } from "./slots";
 import { pickDept, pendingMail } from "./route";
 import { idleRatio, headToWake } from "./idle";
 import { makeLock } from "./lock";
@@ -16,7 +16,7 @@ import { doneWhenWarning } from "./donewhen";
 
 const SLEEP_MINUTES = 5;
 // Performance tuners edit tuning.json (see PLAN.md "Performance tuners").
-const TUNING: { maxSlots?: number; personalitySlots?: number; personalityChars?: number; agentsPerDepartment?: Record<string, number> } =
+const TUNING: { maxSlots?: number; personalitySlots?: number; personalityChars?: number; agentsPerDepartment?: Record<string, number>; workerTimeoutMinutes?: number } =
   await Bun.file("tuning.json").json().catch(() => ({}));
 const MAX_SLOTS = Math.min(TUNING.maxSlots ?? DEFAULT_MAX_SLOTS, DEFAULT_MAX_SLOTS);
 
@@ -333,7 +333,10 @@ const taskLog: { task: string; agent?: string }[] = (await Bun.file(TASKS_LOG).e
 // Reap: running slots whose agent has exited get verified and committed.
 const reaped: string[] = [];
 for (const s of running(await readState())) {
-  if (isAlive(s.pid)) continue;
+  // Hung worker: kill past tuning.json workerTimeoutMinutes; requeued as "timeout".
+  const timedOut = killIfOverdue(s, (TUNING.workerTimeoutMinutes ?? 0) * 60_000);
+  if (timedOut) { console.warn(`slot ${s.id}: worker timed out on ${s.task}`); await Bun.sleep(1000); }
+  else if (isAlive(s.pid)) continue;
   // The worker's JSON result (with total_cost_usd) ends its slot log.
   const slotLog = Bun.file(`${process.cwd()}/logs/slots/slot-${s.id}.log`);
   const slotCost = (await slotLog.exists()) ? parseCost(await slotLog.text()).cost : 0;
@@ -341,7 +344,7 @@ for (const s of running(await readState())) {
   await commitIn(s.worktree, `ralph: ${s.task}`);
   const base = (await $`git merge-base main HEAD`.cwd(s.worktree).text()).trim();
   await $`git rm -q --ignore-unmatch .verify-failed && rm -f .verify-failed`.cwd(s.worktree).quiet().nothrow();
-  const failure = await verifyIn(s.worktree, base);
+  const failure = timedOut ? `timeout: worker exceeded ${TUNING.workerTimeoutMinutes} minutes and was killed` : await verifyIn(s.worktree, base);
   if (failure) {
     // Record the errors on the task in the slot branch; the merge step (060)
     // decides what to do with failed branches.
@@ -390,7 +393,7 @@ for (const s of waitingMerge(await readState())) {
   const failed = await Bun.file(`${s.worktree}/.verify-failed`).exists();
   if (failed) {
     await noteOnTask(s.task, `## Not merged: verification failed (${started})\n\nResume branch \`${s.branch}\` (see .verify-failed and the notes on this task there), fix it, then finish the task.`);
-    reason = "verification failed";
+    reason = (await Bun.file(`${s.worktree}/.verify-failed`).text()).startsWith("timeout:") ? "timeout" : "verification failed";
     merged.push(requeueEntry(s.branch, reason));
   } else {
     const r = await $`git merge --no-ff --no-edit ${s.branch}`.quiet().nothrow();

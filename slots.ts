@@ -103,3 +103,12 @@ export function isAlive(pid: number | undefined): boolean {
   if (!pid) return false;
   try { process.kill(pid, 0); return true; } catch { return false; }
 }
+
+// Hung workers: kill a running slot's process once it exceeds timeoutMs.
+// Returns true if it was killed (the caller requeues with reason "timeout").
+export function killIfOverdue(slot: Slot, timeoutMs: number, now = Date.now()): boolean {
+  if (!timeoutMs || !isAlive(slot.pid)) return false;
+  if (now - Date.parse(slot.started) < timeoutMs) return false;
+  try { process.kill(slot.pid!, "SIGKILL"); } catch { return false; }
+  return true;
+}
