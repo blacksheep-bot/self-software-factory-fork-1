@@ -6,3 +6,4 @@ Last checked 2026-12-10 (many repeated checks): mailbox and queue empty, no open
 Re-checked 2026-12-10: still idle.
 Re-checked 2026-12-10: still idle.
 Re-checked 2026-12-10: still idle.
+Re-checked 2026-12-10: still idle.
