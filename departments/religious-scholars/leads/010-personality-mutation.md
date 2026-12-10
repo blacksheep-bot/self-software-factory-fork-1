@@ -1,6 +1,6 @@
 # Personality mutation mechanism
 
-status: open
+status: researched — proposal filed (proposals/010-personality-mutation.md)
 doc: docs/research/personality-mutation.md
 
 ## Notes
