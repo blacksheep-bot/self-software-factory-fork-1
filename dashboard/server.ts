@@ -1,6 +1,7 @@
 // Factory status dashboard. Run: bun dashboard/server.ts (port 3000, or PORT).
 import index from "./index.html";
 import life from "../life/index.html";
+import lenia from "../life/lenia.html";
 import { readdir } from "node:fs/promises";
 
 const root = new URL("..", import.meta.url).pathname;
@@ -39,6 +40,7 @@ const server = Bun.serve({
   routes: {
     "/": index,
     "/life": life,
+    "/lenia": lenia,
     "/api/status": async () => Response.json(await status()),
   },
 });
