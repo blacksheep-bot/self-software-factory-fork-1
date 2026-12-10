@@ -51,3 +51,16 @@ test("pause stops advancing, step advances exactly one", async () => {
   tick();
   expect(els.step.textContent).toBe("3");
 });
+
+test("speed slider changes tick interval", async () => {
+  const out = await Bun.build({ entrypoints: [import.meta.dir + "/frontend.ts"], target: "browser" });
+  const code = await out.outputs[0]!.text();
+  const ctx = { fillStyle: "", fillRect: () => {} };
+  const els: Record<string, any> = { speed: { value: "10" } };
+  const document = { getElementById: (id: string) => (els[id] ??= { textContent: "", getContext: () => ctx }) };
+  const ms: number[] = [];
+  new Function("document", "setInterval", "clearInterval", code)(document, (_f: any, t: number) => { ms.push(t); return ms.length; }, () => {});
+  els.speed.value = "25";
+  els.speed.oninput();
+  expect(ms).toEqual([100, 40]);
+});

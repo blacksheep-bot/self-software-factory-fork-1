@@ -1,6 +1,7 @@
+import { intervalMs } from "./speed";
 import { randomGrid, step, liveCount, type Grid } from "./life";
 
-const W = 96, H = 64, SCALE = 8, TICK_MS = 100;
+const W = 96, H = 64, SCALE = 8;
 const seed = Math.floor(Math.random() * 2 ** 31);
 const canvas = document.getElementById("c") as HTMLCanvasElement;
 canvas.width = W * SCALE; canvas.height = H * SCALE;
@@ -24,4 +25,11 @@ const advance = () => { g = step(g); n++; draw(); };
 const pauseBtn = $("pause") as HTMLButtonElement;
 pauseBtn.onclick = () => { paused = !paused; pauseBtn.textContent = paused ? "resume" : "pause"; };
 ($("stepbtn") as HTMLButtonElement).onclick = () => advance();
-setInterval(() => { if (!paused) advance(); }, TICK_MS);
+const tick = () => { if (!paused) advance(); };
+const speed = $("speed") as HTMLInputElement;
+let timer = setInterval(tick, intervalMs(Number(speed.value)));
+speed.oninput = () => {
+  clearInterval(timer);
+  timer = setInterval(tick, intervalMs(Number(speed.value)));
+  $("rate").textContent = speed.value;
+};
