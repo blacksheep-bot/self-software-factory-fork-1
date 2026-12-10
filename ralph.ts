@@ -1,4 +1,5 @@
 // One iteration of the factory loop. The factory may rewrite this file.
+// If `ral` stops (e.g. a bad edit here), run: git checkout ralph-good -- ralph.ts && ./ral
 import { $ } from "bun";
 import { readdir } from "node:fs/promises";
 import { claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, releaseSlot, running, setPid, waitingMerge } from "./slots";
@@ -83,6 +84,27 @@ async function logPush(result: string) {
   await appendLog(`- Push: ${result}\n`);
 }
 
+// Self-modification safety: before committing in the repo root, an
+// uncommitted ralph.ts edit must type check and build, or it is reverted and
+// the error logged. After an error-free iteration, tag ralph-good at HEAD.
+async function guardRalph() {
+  if (!(await $`git status --porcelain -- ralph.ts`.text()).trim()) return;
+  for (const [name, cmd] of [
+    ["bun check ralph.ts", $`bun check ralph.ts`],
+    ["bun build ralph.ts", $`bun build ralph.ts --target=bun --outdir=/tmp/ralph-check`],
+  ] as const) {
+    const r = await cmd.quiet().nothrow();
+    if (r.exitCode !== 0) {
+      await $`git checkout HEAD -- ralph.ts`.nothrow();
+      errors.push(`${name} failed, ralph.ts reverted: ${(r.stdout.toString() + r.stderr.toString()).trim().slice(-500).replace(/\n/g, " ")}`);
+      return;
+    }
+  }
+}
+async function tagIfGood() {
+  if (!errors.length) await $`git tag -f ralph-good`.quiet().nothrow();
+}
+
 // Current run state for the dashboard (dashboard/server.ts reads it).
 const STATUS = "logs/status.json";
 async function setStatus(state: { department: string; task: string; role: string } | null) {
@@ -122,12 +144,14 @@ Accept work that serves the project's direction and isn't already queued or done
   const or = await claudeP(op, "--dangerously-skip-permissions");
   if (or.exitCode !== 0) errors.push(`overseer: claude exited ${or.exitCode}`);
   await setStatus(null);
+  await guardRalph();
   await logEntry("overseer", `proposals: ${proposals.join(", ")}`);
   if ((await $`git status --porcelain`.text()).trim()) {
     await $`git add -A`;
     await $`git commit -m ${"ralph: overseer decides proposals"}`;
   }
   await logPush(await push());
+  await tagIfGood();
   process.exit(0);
 }
 
@@ -159,6 +183,7 @@ Do this, then stop:
   if (hr.exitCode !== 0) errors.push(`claude exited ${hr.exitCode}`);
   await setStatus(null);
   await Bun.write(lastRun, String(Date.now()));
+  await guardRalph();
   await logEntry(`head of ${d}`, `mail: ${mail.join(", ") || "none"}; queue: ${queued.join(", ") || "empty"}`);
   const st = await $`git status --porcelain`.text();
   if (st.trim()) {
@@ -166,6 +191,7 @@ Do this, then stop:
     await $`git commit -m ${`ralph: head of ${d}`}`;
   }
   await logPush(await push());
+  await tagIfGood();
   process.exit(0);
 }
 
@@ -362,11 +388,13 @@ Read the notes on the task, then move it back to ${dir}/ and remove its entry fr
 
 const final = await readState();
 await Bun.write(STATUS, JSON.stringify({ slots: final.slots, at: new Date().toISOString() }, null, 2) + "\n");
+await guardRalph();
 await logEntry("workers", `reaped: ${reaped.join(", ") || "none"}; merged: ${merged.join(", ") || "none"}; started: ${started_.join(", ") || "none"}; blocked: ${blocked.join(", ") || "none"}; running: ${running(final).length}; waiting-merge: ${waitingMerge(final).length}`);
 if ((await $`git status --porcelain`.text()).trim()) {
   await $`git add -A`;
   await $`git commit -m ${"ralph: slots"}`;
 }
 await logPush(await push());
+await tagIfGood();
 // Nothing new to start: wait a bit so the loop doesn't spin while workers run.
 if (!started_.length && !reaped.length) await Bun.sleep(60_000);
