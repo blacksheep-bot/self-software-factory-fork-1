@@ -1,5 +1,5 @@
 # Are Done-when lines verifiable?
-status: open
+status: done
 ## Notes
 Classify existing Done-when lines as machine-checkable vs judgement-based and see which get requeued.
 
