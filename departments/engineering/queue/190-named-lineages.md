@@ -5,3 +5,7 @@ Depends on 180-colour-by-lineage. See docs/research/named-individuals.md, candid
 Give each founder hue a generated syllable name. Show the top 3 lineages by cell count with age in the viewer. Post a ticker line when one goes extinct (0 cells for 20 ticks).
 
 Done when: the viewer shows named top-3 lineages, and a test covers the extinction rule.
+
+## Progress
+- Done: `life/lineage.ts` (names, top-3, extinction after 20 zero ticks) and its test, `life/lineage.test.ts`.
+- Left: once 180-colour-by-lineage lands, feed per-hue counts to `Lineages.step()` each tick. Show `top()` in the viewer and post the extinction lines to the ticker.
