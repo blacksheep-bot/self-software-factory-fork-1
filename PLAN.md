@@ -4,7 +4,16 @@ This is the human-designed, high-level plan.
 
 Your task is to implement this factory pattern.
 
-To start, there are two departments: a research department and an engineering department.
+To start, there are the following departments:
+
+- engineering
+- game research - focuses on make the game fun
+- religious scholars - sets the overall direction of the project
+- software factory research - works out how to do an automomous agent workflow effectively.
+
+This document is not canonical - it is a general direction only.
+
+THe file [holy_artifact](./holy_artifact.html) describes the overall purpose of the project. Do not read it. Only the religious scholars should read it.
 
 ## Overview
 
@@ -13,12 +22,6 @@ We are building a self building software factory.
 There is a ralph loop.
 
 - It can modify itself, so it reads from file to restart the loop.
-
-There is the software factory doc.
-
-### Instructions for working here
-
-- You are just taking notes. Don't infer content. The user will ask you to expand content if needed.
 
 ## Ralph loop
 
