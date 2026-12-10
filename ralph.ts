@@ -4,6 +4,7 @@ import { $ } from "bun";
 import { readdir } from "node:fs/promises";
 import { prioritise, RESEARCH_DEPTS, type DeptQueue } from "./prioritise";
 import { MAX_SLOTS as DEFAULT_MAX_SLOTS, claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, releaseSlot, running, setPid, waitingMerge } from "./slots";
+import { pickDept, pendingMail } from "./route";
 
 const SLEEP_MINUTES = 5;
 // Performance tuners edit tuning.json (see PLAN.md "Performance tuners").
@@ -136,7 +137,7 @@ async function setStatus(state: { department: string; task: string; role: string
 }
 
 // Step 1: file new human messages from inbox/ into a department head's mailbox.
-const departments = (await readdir("departments").catch(() => [] as string[])).sort();
+const departments = (await readdir("departments", { withFileTypes: true }).catch(() => [])).filter((e) => e.isDirectory()).map((e) => e.name).sort();
 const inbox = (await readdir("inbox").catch(() => [] as string[])).filter((f) => !f.startsWith(".")).sort();
 for (const msg of inbox) {
   const text = await Bun.file(`inbox/${msg}`).text();
@@ -146,7 +147,7 @@ Reply with only the department name.
 Message (${msg}):
 ${text}`;
   const out = (await claudeP(routePrompt)).result.trim().toLowerCase();
-  const dept = departments.find((d) => out.includes(d)) ?? "factory-research";
+  const dept = pickDept(out, departments);
   await $`mkdir -p departments/${dept}/mailbox && git mv -f inbox/${msg} departments/${dept}/mailbox/${msg} 2>/dev/null || mv inbox/${msg} departments/${dept}/mailbox/${msg}`.nothrow();
   console.log(`Filed inbox/${msg} -> ${dept}`);
 }
@@ -385,7 +386,7 @@ const workerPrompt = async (dir: string, file: string) => {
   const deptMatch = dir.match(/^departments\/([^/]+)\/queue$/);
   if (deptMatch) {
     const mb = `departments/${deptMatch[1]}/mailbox`;
-    const msgs = (await readdir(mb).catch(() => [] as string[])).filter((f) => !f.startsWith("."));
+    const msgs = pendingMail(await readdir(mb).catch(() => [] as string[]));
     if (msgs.length) mailboxNote = `\n\nYour department's mailbox (${mb}/) has human messages: ${msgs.join(", ")}. Read them; once handled, move them to ${mb}/read/.`;
   }
   const persona = await personality(await pickAgent(body, deptMatch?.[1]));
