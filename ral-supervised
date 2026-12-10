@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Supervisor around the frozen `ral` loop.
+# When ral stops because ralph.ts failed, restore ralph.ts from the
+# ralph-good branch once and restart. If it fails again without any
+# successful restore in between, stop for a human.
+cd "$(dirname "$0")"
+restored=0
+while true; do
+  ./ral && exit 0
+  if [ "$restored" = 1 ]; then
+    echo "ralph.ts still failing after restoring ralph-good. Stopping for recovery."
+    exit 1
+  fi
+  if git diff --quiet ralph-good -- ralph.ts; then
+    echo "ralph.ts already matches ralph-good and still fails. Stopping for recovery."
+    exit 1
+  fi
+  echo "Restoring ralph.ts from ralph-good and restarting."
+  git checkout ralph-good -- ralph.ts || exit 1
+  restored=1
+done
