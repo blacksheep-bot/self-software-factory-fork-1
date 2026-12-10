@@ -6,7 +6,8 @@ test("frontend draws live cells on the canvas", async () => {
   const out = await Bun.build({ entrypoints: [import.meta.dir + "/frontend.ts"], target: "browser" });
   const code = await out.outputs[0]!.text();
   let rects = 0;
-  const ctx = { fillStyle: "", fillRect: () => rects++ };
+  const noop = () => {};
+  const ctx = { fillStyle: "", fillRect: () => rects++, clearRect: noop, beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop };
   const els: Record<string, any> = {};
   const document = { getElementById: (id: string) => (els[id] ??= { textContent: "", getContext: () => ctx }) };
   new Function("document", "setInterval", code)(document, () => 0);
@@ -24,7 +25,8 @@ test("lenia frontend draws cells", async () => {
   const out = await Bun.build({ entrypoints: [import.meta.dir + "/lenia-frontend.ts"], target: "browser" });
   const code = await out.outputs[0]!.text();
   let rects = 0;
-  const ctx = { fillStyle: "", fillRect: () => rects++ };
+  const noop = () => {};
+  const ctx = { fillStyle: "", fillRect: () => rects++, clearRect: noop, beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop };
   const els: Record<string, any> = {};
   const document = { getElementById: (id: string) => (els[id] ??= { textContent: "", getContext: () => ctx }) };
   new Function("document", "setInterval", code)(document, () => 0);
@@ -35,7 +37,8 @@ test("lenia frontend draws cells", async () => {
 test("pause stops advancing, step advances exactly one", async () => {
   const out = await Bun.build({ entrypoints: [import.meta.dir + "/frontend.ts"], target: "browser" });
   const code = await out.outputs[0]!.text();
-  const ctx = { fillStyle: "", fillRect: () => {} };
+  const noop = () => {};
+  const ctx = { fillStyle: "", fillRect: () => {}, clearRect: noop, beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop };
   const els: Record<string, any> = {};
   const document = { getElementById: (id: string) => (els[id] ??= { textContent: "", getContext: () => ctx }) };
   let tick = () => {};
@@ -55,7 +58,8 @@ test("pause stops advancing, step advances exactly one", async () => {
 test("speed slider changes tick interval", async () => {
   const out = await Bun.build({ entrypoints: [import.meta.dir + "/frontend.ts"], target: "browser" });
   const code = await out.outputs[0]!.text();
-  const ctx = { fillStyle: "", fillRect: () => {} };
+  const noop = () => {};
+  const ctx = { fillStyle: "", fillRect: () => {}, clearRect: noop, beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop };
   const els: Record<string, any> = { speed: { value: "10" } };
   const document = { getElementById: (id: string) => (els[id] ??= { textContent: "", getContext: () => ctx }) };
   const ms: number[] = [];
@@ -69,7 +73,8 @@ test("gen and live counters update each tick; text after 3 steps", async () => {
   const out = await Bun.build({ entrypoints: [import.meta.dir + "/frontend.ts"], target: "browser" });
   const code = await out.outputs[0]!.text();
   let rects = 0;
-  const ctx = { fillStyle: "", fillRect: () => rects++ };
+  const noop = () => {};
+  const ctx = { fillStyle: "", fillRect: () => rects++, clearRect: noop, beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop };
   const els: Record<string, any> = {};
   const document = { getElementById: (id: string) => (els[id] ??= { textContent: "", getContext: () => ctx }) };
   let tick = () => {};
