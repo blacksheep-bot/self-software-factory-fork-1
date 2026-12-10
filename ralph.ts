@@ -1,7 +1,7 @@
 // One iteration of the factory loop. The factory may rewrite this file.
 import { $ } from "bun";
 import { readdir } from "node:fs/promises";
-import { claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, running, setPid, waitingMerge } from "./slots";
+import { claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, releaseSlot, running, setPid, waitingMerge } from "./slots";
 
 const SLEEP_MINUTES = 5;
 
@@ -144,7 +144,7 @@ if (tasks.length === 0) {
 // Step 3: worker slots. Up to MAX_SLOTS workers run concurrently, each in its
 // own worktree (see slots.ts). Ralph doesn't block on them: each iteration
 // reaps finished slots (verify + commit in the worktree, mark waiting-merge),
-// then starts workers in free slots. Merging waiting slots is task 060.
+// then starts workers in free slots. Merging is below.
 const verifyIn = async (cwd: string, base: string): Promise<string | null> => {
   const checks: { name: string; run: () => Promise<{ exitCode: number; stdout: Buffer; stderr: Buffer }> }[] = [
     { name: "bun check", run: () => $`bun check`.cwd(cwd).quiet().nothrow() },
@@ -177,6 +177,7 @@ for (const s of running(await readState())) {
   if (isAlive(s.pid)) continue;
   await commitIn(s.worktree, `ralph: ${s.task}`);
   const base = (await $`git merge-base main HEAD`.cwd(s.worktree).text()).trim();
+  await $`git rm -q --ignore-unmatch .verify-failed && rm -f .verify-failed`.cwd(s.worktree).quiet().nothrow();
   const failure = await verifyIn(s.worktree, base);
   if (failure) {
     // Record the errors on the task in the slot branch; the merge step (060)
@@ -192,6 +193,44 @@ for (const s of running(await readState())) {
   reaped.push(`slot ${s.id} ${s.task} (${failure ? "verification failed" : "ok"})`);
   console.log(`Slot ${s.id} finished ${s.task}${failure ? " (verification failed)" : ""}; waiting to merge.`);
 }
+
+// Merge: waiting slots are merged into main (ralph runs on main in the repo
+// root). A branch that failed verification, or that conflicts, isn't merged:
+// the task stays/returns to its queue with a note naming the branch to resume,
+// the slot is freed and the branch kept.
+const merged: string[] = [];
+const noteOnTask = async (task: string, note: string) => {
+  const f = Bun.file(task);
+  const prev = (await f.exists()) ? await f.text() : `# ${task}\n`;
+  await Bun.write(task, `${prev.trimEnd()}\n\n${note}\n`);
+};
+for (const s of waitingMerge(await readState())) {
+  if ((await $`git status --porcelain`.text()).trim()) {
+    await $`git add -A`;
+    await $`git commit -m ${"ralph: pre-merge"}`.nothrow();
+  }
+  const failed = await Bun.file(`${s.worktree}/.verify-failed`).exists();
+  if (failed) {
+    await noteOnTask(s.task, `## Not merged: verification failed (${started})\n\nResume branch \`${s.branch}\` (see .verify-failed and the notes on this task there), fix it, then finish the task.`);
+    merged.push(`${s.branch} (verification failed; requeued)`);
+  } else {
+    const r = await $`git merge --no-ff --no-edit ${s.branch}`.quiet().nothrow();
+    if (r.exitCode === 0) {
+      merged.push(`${s.branch} (merged)`);
+      await releaseSlot(s.id);
+      await $`git branch -D ${s.branch}`.quiet().nothrow();
+      continue;
+    }
+    await $`git merge --abort`.quiet().nothrow();
+    errors.push(`merge conflict: ${s.branch}`);
+    await noteOnTask(s.task, `## Merge conflict (${started})\n\nBranch \`${s.branch}\` conflicts with main. Resume it: \`git merge main\` in that branch, resolve the conflicts, then finish the task.`);
+    merged.push(`${s.branch} (conflict; requeued)`);
+  }
+  await releaseSlot(s.id);
+  await $`git add -A`;
+  await $`git commit -m ${`ralph: requeue ${s.task} (${s.branch} not merged)`}`.nothrow();
+}
+if (merged.length) await logPush(await push());
 
 // Claim: start workers for the next queued tasks not already in a slot.
 const workerPrompt = async (dir: string, file: string) => {
@@ -243,7 +282,7 @@ for (const { dir, file } of tasks) {
 
 const final = await readState();
 await Bun.write(STATUS, JSON.stringify({ slots: final.slots, at: new Date().toISOString() }, null, 2) + "\n");
-await logEntry("workers", `reaped: ${reaped.join(", ") || "none"}; started: ${started_.join(", ") || "none"}; running: ${running(final).length}; waiting-merge: ${waitingMerge(final).length}`);
+await logEntry("workers", `reaped: ${reaped.join(", ") || "none"}; merged: ${merged.join(", ") || "none"}; started: ${started_.join(", ") || "none"}; running: ${running(final).length}; waiting-merge: ${waitingMerge(final).length}`);
 if ((await $`git status --porcelain`.text()).trim()) {
   await $`git add -A`;
   await $`git commit -m ${"ralph: slots"}`;
