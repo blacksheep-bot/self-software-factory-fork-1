@@ -1,0 +1,5 @@
+Circuit breaker: 3 iterations in a row failed. Last errors:
+- claude exited 1
+- claude exited 1
+- claude exited 1
+Delete STOP (and logs/failures.json) to resume.
