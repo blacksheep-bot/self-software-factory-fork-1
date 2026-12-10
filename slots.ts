@@ -5,7 +5,7 @@
 // "waiting-merge" once it has finished; the merge step frees it.
 import { $ } from "bun";
 
-export const MAX_SLOTS = 4;
+export const MAX_SLOTS = 10;
 export const STATE_FILE = ".slots/state.json";
 
 export type SlotStatus = "running" | "waiting-merge";

@@ -1,5 +1,5 @@
 {
-  "maxSlots": 4,
+  "maxSlots": 10,
   "personalitySlots": 5,
   "personalityChars": 200,
   "agentsPerDepartment": {}
