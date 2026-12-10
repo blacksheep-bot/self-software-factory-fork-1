@@ -4,10 +4,26 @@ import { readdir } from "node:fs/promises";
 
 const SLEEP_MINUTES = 5;
 
+// Step 1: file new human messages from inbox/ into a department head's mailbox.
+const departments = (await readdir("departments").catch(() => [] as string[])).sort();
+const inbox = (await readdir("inbox").catch(() => [] as string[])).filter((f) => !f.startsWith(".")).sort();
+for (const msg of inbox) {
+  const text = await Bun.file(`inbox/${msg}`).text();
+  const routePrompt = `Route this human message to one department head. Departments: ${departments.join(", ")}.
+Reply with only the department name.
+
+Message (${msg}):
+${text}`;
+  const out = (await $`claude -p ${routePrompt}`.text()).trim().toLowerCase();
+  const dept = departments.find((d) => out.includes(d)) ?? "factory-research";
+  await $`mkdir -p departments/${dept}/mailbox && git mv -f inbox/${msg} departments/${dept}/mailbox/${msg} 2>/dev/null || mv inbox/${msg} departments/${dept}/mailbox/${msg}`.nothrow();
+  console.log(`Filed inbox/${msg} -> ${dept}`);
+}
+
 // Top-level queue/ is the factory-bootstrap queue; each department has its own
 // departments/<name>/queue/. All tasks sort together by filename, then path.
 const queueDirs = ["queue"];
-for (const d of (await readdir("departments").catch(() => [])).sort()) {
+for (const d of departments) {
   queueDirs.push(`departments/${d}/queue`);
 }
 const tasks: { dir: string; file: string }[] = [];
@@ -29,12 +45,21 @@ const doneDir = dir.replace(/queue$/, "done");
 const body = await Bun.file(task).text();
 console.log(`Working on ${task}`);
 
+// Heads read their mailbox: include it when the task belongs to a department.
+let mailboxNote = "";
+const deptMatch = dir.match(/^departments\/([^/]+)\/queue$/);
+if (deptMatch) {
+  const mb = `departments/${deptMatch[1]}/mailbox`;
+  const msgs = (await readdir(mb).catch(() => [] as string[])).filter((f) => !f.startsWith("."));
+  if (msgs.length) mailboxNote = `\n\nYour department's mailbox (${mb}/) has human messages: ${msgs.join(", ")}. Read them; once handled, move them to ${mb}/read/.`;
+}
+
 const prompt = `You are one iteration of a self-building software factory.
 Read PLAN.md for the design.
 
 Your task (${task}):
 
-${body}
+${body}${mailboxNote}
 
 Rules:
 - Do one small step, then stop.
