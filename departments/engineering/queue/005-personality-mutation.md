@@ -5,3 +5,11 @@ To: engineering
 Spec: docs/research/personality-mutation.md
 
 Build: agents/<name>.md slot file (N=5, O=200), personality loaded into session prompt by ralph, tune-task trigger after K=3 tasks, validator script + merge gate (≤1 slot changed, limits, history entry).
+
+## Progress
+
+- Done: slot files (agents/<name>.md, "- " bullets under "## Personality"), ralph loads them (N=5, O=200 via tuning.json).
+- Done: validator `bun personality.ts <base>` (personality.ts + test): slot count, slot length, ≤1 slot changed per agent.
+- Next: merge gate — ralph runs `bun personality.ts main` in the branch before merging; on failure skip merge.
+- Next: history entry check (agents/<name>.history.md with tasks/observed/intent/metric fields).
+- Next: tune-task trigger after K=3 completed tasks per agent.
