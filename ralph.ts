@@ -134,7 +134,8 @@ for (const dir of queueDirs) {
 }
 tasks.sort((a, b) => a.file.localeCompare(b.file) || a.dir.localeCompare(b.dir));
 
-if (tasks.length === 0) {
+// With slots still running, carry on so finished ones get reaped.
+if (tasks.length === 0 && running(await readState()).length === 0) {
   console.log(`Queue empty. Sleeping ${SLEEP_MINUTES} minutes.`);
   await logEntry("none", "queue empty; slept");
   await Bun.sleep(SLEEP_MINUTES * 60_000);
