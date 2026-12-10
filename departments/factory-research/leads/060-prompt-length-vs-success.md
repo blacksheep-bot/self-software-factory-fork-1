@@ -1,5 +1,5 @@
 # Does task prompt length predict success?
-status: open
+status: done
 ## Notes
 Compare task file size/specificity against done-vs-requeued outcomes.
 
