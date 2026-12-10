@@ -20,6 +20,39 @@ ${text}`;
   console.log(`Filed inbox/${msg} -> ${dept}`);
 }
 
+// Step 2: a department head with mail, or with an empty queue, runs this
+// iteration instead of a worker. One head per iteration.
+const notDot = (f: string) => !f.startsWith(".");
+for (const d of departments) {
+  const mail = (await readdir(`departments/${d}/mailbox`).catch(() => [] as string[])).filter((f) => notDot(f) && f !== "read");
+  const queued = (await readdir(`departments/${d}/queue`).catch(() => [] as string[])).filter((f) => f.endsWith(".md"));
+  const lastRun = Bun.file(`departments/${d}/.head-last-run`);
+  const recentlyIdle = queued.length === 0 && mail.length === 0 && (await lastRun.exists()) &&
+    Date.now() - Number(await lastRun.text()) < 60 * 60_000;
+  if (mail.length === 0 && (queued.length > 0 || recentlyIdle)) continue;
+  console.log(`Head of ${d} runs (mail: ${mail.length}, queued: ${queued.length})`);
+  const headPrompt = `You are the head of the ${d} department in a self-building software factory.
+Read PLAN.md for the design, and departments/${d}/head.md for your goal.
+
+Mailbox (departments/${d}/mailbox/): ${mail.length ? mail.join(", ") : "empty"}.
+Queue (departments/${d}/queue/): ${queued.length ? queued.join(", ") : "empty"}.
+
+Do this, then stop:
+- Read your mail. Move handled messages to departments/${d}/mailbox/read/.
+- Prioritise your queue: add, rename (filenames sort in order, e.g. 010-name.md) or remove tasks so they serve your goal.
+- If you want another department to do work, write a proposal to proposals/<NNN>-${d}-to-<dept>-<name>.md. Don't write to other departments' queues.
+- You may update the goal in head.md only if a human message asks for it.
+- Commit your changes.`;
+  await $`claude -p ${headPrompt} --dangerously-skip-permissions`;
+  await Bun.write(lastRun, String(Date.now()));
+  const st = await $`git status --porcelain`.text();
+  if (st.trim()) {
+    await $`git add -A`;
+    await $`git commit -m ${`ralph: head of ${d}`}`;
+  }
+  process.exit(0);
+}
+
 // Top-level queue/ is the factory-bootstrap queue; each department has its own
 // departments/<name>/queue/. All tasks sort together by filename, then path.
 const queueDirs = ["queue"];
