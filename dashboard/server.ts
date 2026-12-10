@@ -2,6 +2,7 @@
 import index from "./index.html";
 import life from "../life/index.html";
 import lenia from "../life/lenia.html";
+import { parseEvals, metricNames } from "./evals";
 import { readdir } from "node:fs/promises";
 
 const root = new URL("..", import.meta.url).pathname;
@@ -26,7 +27,10 @@ async function status() {
   const raw = await text("logs/status.json");
   const log = await text("logs/iterations.md");
   const recent = log.split(/\n(?=## )/).slice(1).slice(-10).reverse();
+  const evals = parseEvals(await text("logs/evals.jsonl"));
   return {
+    evals,
+    metrics: metricNames(evals),
     now: new Date().toISOString(),
     current: raw ? JSON.parse(raw) : null,
     bootstrapQueue: (await list("queue")).filter((f) => f.endsWith(".md")).sort(),
