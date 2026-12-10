@@ -312,16 +312,25 @@ for (const s of waitingMerge(await readState())) {
     merged.push(`${s.branch} (verification failed; requeued)`);
   } else {
     const r = await $`git merge --no-ff --no-edit ${s.branch}`.quiet().nothrow();
-    if (r.exitCode === 0) {
+    // Self-repair: a merge must not leave main with a ralph.ts that fails
+    // to type check (guardRalph only covers uncommitted edits); undo it.
+    const ok = r.exitCode === 0 && (await $`bun check ralph.ts`.quiet().nothrow()).exitCode === 0;
+    if (r.exitCode === 0 && !ok) {
+      await $`git reset --hard HEAD~1`.quiet().nothrow();
+      errors.push(`merged ralph.ts failed bun check: ${s.branch} merge undone`);
+      await noteOnTask(s.task, `## Not merged: ralph.ts failed bun check after merge (${started})\n\nResume branch \`${s.branch}\`, make \`bun check ralph.ts\` pass on main+branch, then finish the task.`);
+      merged.push(`${s.branch} (ralph.ts check failed; requeued)`);
+    } else if (r.exitCode === 0) {
       merged.push(`${s.branch} (merged)`);
       await releaseSlot(s.id);
       await $`git branch -D ${s.branch}`.quiet().nothrow();
       continue;
+    } else {
+      await $`git merge --abort`.quiet().nothrow();
+      errors.push(`merge conflict: ${s.branch}`);
+      await noteOnTask(s.task, `## Merge conflict (${started})\n\nBranch \`${s.branch}\` conflicts with main. Resume it: \`git merge main\` in that branch, resolve the conflicts, then finish the task.`);
+      merged.push(`${s.branch} (conflict; requeued)`);
     }
-    await $`git merge --abort`.quiet().nothrow();
-    errors.push(`merge conflict: ${s.branch}`);
-    await noteOnTask(s.task, `## Merge conflict (${started})\n\nBranch \`${s.branch}\` conflicts with main. Resume it: \`git merge main\` in that branch, resolve the conflicts, then finish the task.`);
-    merged.push(`${s.branch} (conflict; requeued)`);
   }
   await releaseSlot(s.id);
   await $`git add -A`;
