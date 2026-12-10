@@ -1,5 +1,5 @@
 import { Sound, detectEvents } from "./sound";
-import { seedWorld, step, counts, riverFords, FISH, SHARK, WALL } from "./wator";
+import { seedWorld, step, counts, riverFords, ridgesPasses, FISH, SHARK, WALL } from "./wator";
 
 const W = 120, H = 120, SCALE = 5, TICK_MS = 50;
 const qs = new URLSearchParams(globalThis.location?.search ?? "");
@@ -12,6 +12,7 @@ $("seed").textContent = String(seed);
 
 const wd = seedWorld(W, H, seed);
 if (qs.get("terrain") === "river") riverFords(wd, seed); // opt-in: /wator?terrain=river
+if (qs.get("terrain") === "ridges") ridgesPasses(wd); // opt-in: /wator?terrain=ridges
 const snd = new Sound(), fishH: number[] = [], sharkH: number[] = [];
 $("sound").onclick = () => { $("sound").textContent = `sound: ${snd.toggle() ? "on" : "off"}`; };
 function draw() {

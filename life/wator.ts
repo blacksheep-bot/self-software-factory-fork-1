@@ -74,6 +74,18 @@ export function riverFords(wd: World, seed: number, width = 4, fords = 2, fordLe
   return ys;
 }
 
+/** Ridges-with-passes preset: `ridges` horizontal ridges `width` rows thick, evenly spaced, with a `passLen`-cell
+ *  pass every `every` cells. Kills whatever sits on the ridge. Returns ridge start rows. */
+export function ridgesPasses(wd: World, ridges = 2, width = 3, every = 20, passLen = 4): number[] {
+  const ys: number[] = [];
+  for (let r = 0; r < ridges; r++) ys.push(Math.floor(((r + 1) * wd.h) / (ridges + 1)) - Math.floor(width / 2));
+  for (const y0 of ys) for (let y = y0; y < y0 + width; y++) for (let x = 0; x < wd.w; x++) {
+    if (x % every < passLen) continue;
+    const i = y * wd.w + x; wd.kind[i] = WALL; wd.age[i] = 0; wd.energy[i] = 0;
+  }
+  return ys;
+}
+
 export function counts(wd: World) {
   let fish = 0, sharks = 0;
   for (const k of wd.kind) k === FISH ? fish++ : k === SHARK && sharks++;
