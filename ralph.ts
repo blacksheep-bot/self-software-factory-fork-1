@@ -207,6 +207,7 @@ Queue (departments/${d}/queue/): ${queued.length ? queued.join(", ") : "empty"}.
 Do this, then stop:
 - Read your mail. Move handled messages to departments/${d}/mailbox/read/.
 - Prioritise your queue: add, rename (filenames sort in order, e.g. 010-name.md) or remove tasks so they serve your goal.
+- If your queue is empty after that, either add 1-3 tasks that advance your goal, each ending with a "Done when: ..." line, or write departments/${d}/idle.md giving the reason there is nothing worth doing.
 - If you want another department to do work, write a proposal to proposals/<NNN>-${d}-to-<dept>-<name>.md. Don't write to other departments' queues.
 - You may update the goal in head.md only if a human message asks for it.${RESEARCH_DEPTS.includes(d) ? `
 - Leads live in departments/${d}/leads/, one file each (title, status: open/pursue/drop, notes).

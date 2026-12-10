@@ -10,3 +10,9 @@ Implement the recommendations from the doc, in this order:
 4. Worker prompts end with "Name one follow-up this work revealed, or 'none' with a reason."
 
 Done when: the changes are merged and the idle ratio is reported in status.json. Target: idle ratio < 20%.
+
+## Progress
+- [x] 1. Head prompt: empty queue → add 1-3 tasks with "Done when" or write idle.md.
+- [ ] 2. Idle ratio in status.json + override.
+- [ ] 3. Gate recurring tasks on outcome.
+- [ ] 4. Worker prompt follow-up line.
