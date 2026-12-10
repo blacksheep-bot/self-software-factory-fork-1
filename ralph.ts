@@ -7,7 +7,7 @@ import { MAX_SLOTS as DEFAULT_MAX_SLOTS, claimSlot, freeSlotId, isAlive, markWai
 
 const SLEEP_MINUTES = 5;
 // Performance tuners edit tuning.json (see PLAN.md "Performance tuners").
-const TUNING: { maxSlots?: number; personalitySlots?: number; personalityChars?: number } =
+const TUNING: { maxSlots?: number; personalitySlots?: number; personalityChars?: number; agentsPerDepartment?: Record<string, number> } =
   await Bun.file("tuning.json").json().catch(() => ({}));
 const MAX_SLOTS = Math.min(TUNING.maxSlots ?? DEFAULT_MAX_SLOTS, DEFAULT_MAX_SLOTS);
 
@@ -450,10 +450,17 @@ const preState = await readState();
 const researchRunning = preState.slots.some((s) => RESEARCH_DEPTS.some((d) => s.task.startsWith(`departments/${d}/`)));
 const picked = prioritise(queues, MAX_SLOTS - preState.slots.length, researchRunning);
 
+// tuning.json agentsPerDepartment caps concurrent workers per department.
+const deptCount: Record<string, number> = {};
+for (const s of preState.slots) { const d = deptOf(s.task.slice(0, s.task.lastIndexOf("/"))); deptCount[d] = (deptCount[d] ?? 0) + 1; }
+
 const started_: string[] = [];
 for (const task of picked) {
   const i = task.lastIndexOf("/");
   const dir = task.slice(0, i), file = task.slice(i + 1);
+  const dept = deptOf(dir), cap = TUNING.agentsPerDepartment?.[dept];
+  if (cap !== undefined && (deptCount[dept] ?? 0) >= cap) continue;
+  deptCount[dept] = (deptCount[dept] ?? 0) + 1;
   if (await Bun.file(STOP).exists()) break; // budget spent while reaping
   if (freeSlotId(await readState(), MAX_SLOTS) === null) break;
   const slot = await claimSlot(task);
