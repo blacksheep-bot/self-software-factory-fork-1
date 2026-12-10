@@ -9,3 +9,4 @@ Done when: the viewer shows named top-3 lineages, and a test covers the extincti
 ## Progress
 - Done: `life/lineage.ts` (names, top-3, extinction after 20 zero ticks) and its test, `life/lineage.test.ts`.
 - Left: once 180-colour-by-lineage lands, feed per-hue counts to `Lineages.step()` each tick. Show `top()` in the viewer and post the extinction lines to the ticker.
+- Blocked (2026-12-10): 180-colour-by-lineage still unmerged (only on slot/1 branch, commit 6c1853a). life/ has no hue data yet. Don't pick this until 180 is in done/.
