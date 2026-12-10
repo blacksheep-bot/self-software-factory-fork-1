@@ -1,7 +1,7 @@
 // Tier 3: Wa-Tor with prey regrowth. Spec: docs/research/two-species-ruleset.md
 import { rng } from "./life";
 
-export const EMPTY = 0, FISH = 1, SHARK = 2;
+export const EMPTY = 0, FISH = 1, SHARK = 2, WALL = 3;
 export type Params = { fishBreed: number; sharkBreed: number; sharkGain: number; regrow: number };
 export const DEFAULTS: Params = { fishBreed: 3, sharkBreed: 10, sharkGain: 3, regrow: 0.0005 };
 export type World = {
@@ -25,7 +25,7 @@ export function step(wd: World): void {
   const { w, h, kind, age, energy, done, rand, p } = wd;
   const t = ++wd.tick;
   const list: number[] = [];
-  for (let i = 0; i < kind.length; i++) if (kind[i]) list.push(i);
+  for (let i = 0; i < kind.length; i++) if (kind[i] && kind[i] !== WALL) list.push(i);
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const s = list[i]!; list[i] = list[j]!; list[j] = s; }
   const nb = [0, 0, 0, 0], pick: number[] = [];
   const neigh = (i: number) => {
@@ -59,6 +59,19 @@ export function step(wd: World): void {
   }
   for (let i = 0; i < kind.length; i++)
     if (!kind[i] && rand() < p.regrow) { kind[i] = FISH; age[i] = 0; done[i] = t; }
+}
+
+/** River-fords preset (docs/research/territory-borders.md): vertical river `width` cells wide at the
+ *  centre, with `fords` gaps of `fordLen` cells at seeded rows. Kills whatever sits on the river. Returns ford start rows. */
+export function riverFords(wd: World, seed: number, width = 4, fords = 2, fordLen = 6): number[] {
+  const rand = rng(seed ^ 0x5eed), x0 = Math.floor((wd.w - width) / 2), ys: number[] = [];
+  const seg = Math.floor(wd.h / fords);
+  for (let f = 0; f < fords; f++) ys.push(f * seg + Math.floor(rand() * (seg - fordLen)));
+  for (let y = 0; y < wd.h; y++) {
+    if (ys.some((s) => y >= s && y < s + fordLen)) continue;
+    for (let x = x0; x < x0 + width; x++) { const i = y * wd.w + x; wd.kind[i] = WALL; wd.age[i] = 0; wd.energy[i] = 0; }
+  }
+  return ys;
 }
 
 export function counts(wd: World) {
