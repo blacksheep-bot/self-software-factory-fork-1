@@ -170,17 +170,56 @@ Rules:
 - When this task is complete, move ${task} to ${doneDir}/. If it needs more steps, leave it in place and update it.
 - Commit your changes.`;
 
+const startHead = (await $`git rev-parse HEAD`.text()).trim();
 await setStatus({ department: deptMatch?.[1] ?? "bootstrap", task, role: "worker" });
 const wr = await $`claude -p ${prompt} --dangerously-skip-permissions`.nothrow();
 if (wr.exitCode !== 0) errors.push(`claude exited ${wr.exitCode}`);
 await setStatus(null);
-const finished = !(await Bun.file(task).exists());
-await logEntry("worker", `${task} (${finished ? "moved to done" : "still queued"})`);
-
-// Commit anything the agent left uncommitted.
-const status = await $`git status --porcelain`.text();
-if (status.trim()) {
-  await $`git add -A`;
-  await $`git commit -m ${`ralph: ${task}`}`;
+// Verification gate: commit the agent's work, then check it. On failure the
+// work goes to a failed/<task> branch, main is reset, and the errors are
+// appended to the task file so the next iteration retries with them in hand.
+async function commitAll(msg: string) {
+  if ((await $`git status --porcelain`.text()).trim()) {
+    await $`git add -A`;
+    await $`git commit -m ${msg}`;
+  }
 }
+await commitAll(`ralph: ${task}`);
+
+async function verify(): Promise<string | null> {
+  const checks: { name: string; run: () => Promise<{ exitCode: number; stdout: Buffer; stderr: Buffer }> }[] = [
+    { name: "bun check", run: () => $`bun check`.quiet().nothrow() },
+  ];
+  const tests = (await $`git ls-files '*.test.ts' '*.test.tsx'`.text()).trim();
+  if (tests) checks.push({ name: "bun test", run: () => $`bun test`.quiet().nothrow() });
+  const changed = (await $`git diff --name-only ${startHead} HEAD`.text()).split("\n");
+  if (changed.includes("ralph.ts")) {
+    checks.push({ name: "bun build ralph.ts", run: () => $`bun build ralph.ts --target=bun --outdir=/tmp/ralph-gate-build`.quiet().nothrow() });
+  }
+  for (const c of checks) {
+    const r = await c.run();
+    if (r.exitCode !== 0) {
+      const out = (r.stdout.toString() + r.stderr.toString()).trim().slice(-4000);
+      return `${c.name} failed (exit ${r.exitCode}):\n\n${out}`;
+    }
+  }
+  return null;
+}
+
+const failure = await verify();
+let finished: boolean;
+if (failure) {
+  const branch = `failed/${task.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/\.md$/, "")}`;
+  await $`git branch -f ${branch} HEAD`;
+  await $`git reset --hard ${startHead}`;
+  errors.push(`verification failed; work saved on ${branch}`);
+  const prevBody = await Bun.file(task).text();
+  await Bun.write(task, `${prevBody}\n\n## Verification failed (${started})\n\nWork saved on branch \`${branch}\`. Fix these errors:\n\n\`\`\`\n${failure}\n\`\`\`\n`);
+  console.log(`Verification failed; work saved on ${branch}, main reset.`);
+  finished = false;
+} else {
+  finished = !(await Bun.file(task).exists());
+}
+await logEntry("worker", `${task} (${failure ? "verification failed" : finished ? "moved to done" : "still queued"})`);
+await commitAll(failure ? `ralph: verification failed for ${task}` : `ralph: log ${task}`);
 await logPush(await push());
