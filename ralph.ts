@@ -1,7 +1,8 @@
 // One iteration of the factory loop. The factory may rewrite this file.
 // If `ral` stops (e.g. a bad edit here), run: git checkout ralph-good -- ralph.ts && ./ral
 import { $ } from "bun";
-import { readdir } from "node:fs/promises";
+import { appendFile, readdir } from "node:fs/promises";
+import { TUNER_GAP, tunerDue } from "./tasklog";
 import { prioritise, RESEARCH_DEPTS, type DeptQueue } from "./prioritise";
 import { MAX_SLOTS as DEFAULT_MAX_SLOTS, claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, releaseSlot, running, setPid, waitingMerge } from "./slots";
 import { pickDept, pendingMail } from "./route";
@@ -284,13 +285,20 @@ const commitIn = async (cwd: string, msg: string) => {
   }
 };
 
+// Per-task log: one JSON line per reaped slot. Tuners are gated on it.
+const TASKS_LOG = "logs/tasks.jsonl";
+const taskLog: { task: string }[] = (await Bun.file(TASKS_LOG).exists())
+  ? (await Bun.file(TASKS_LOG).text()).split("\n").filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } })
+  : [];
+
 // Reap: running slots whose agent has exited get verified and committed.
 const reaped: string[] = [];
 for (const s of running(await readState())) {
   if (isAlive(s.pid)) continue;
   // The worker's JSON result (with total_cost_usd) ends its slot log.
   const slotLog = Bun.file(`${process.cwd()}/logs/slots/slot-${s.id}.log`);
-  if (await slotLog.exists()) await recordCost(parseCost(await slotLog.text()).cost);
+  const slotCost = (await slotLog.exists()) ? parseCost(await slotLog.text()).cost : 0;
+  await recordCost(slotCost);
   await commitIn(s.worktree, `ralph: ${s.task}`);
   const base = (await $`git merge-base main HEAD`.cwd(s.worktree).text()).trim();
   await $`git rm -q --ignore-unmatch .verify-failed && rm -f .verify-failed`.cwd(s.worktree).quiet().nothrow();
@@ -307,6 +315,7 @@ for (const s of running(await readState())) {
   }
   else await commitIn(s.worktree, `ralph: clear stale verification failure for ${s.task}`);
   await markWaitingMerge(s.id);
+  await appendFile(TASKS_LOG, JSON.stringify({ time: new Date().toISOString(), task: s.task, cost: slotCost, outcome: failure ? "verification failed" : "ok" }) + "\n").catch(() => {});
   reaped.push(`slot ${s.id} ${s.task} (${failure ? "verification failed" : "ok"})`);
   console.log(`Slot ${s.id} finished ${s.task}${failure ? " (verification failed)" : ""}; waiting to merge.`);
 }
@@ -423,6 +432,7 @@ for (const { dir, file } of tasks) {
   if (!(await Bun.file(task).exists())) continue; // moved to done by a merge this iteration
   const state = await readState();
   if (state.slots.some((s) => s.task === task)) continue;
+  if (file.endsWith("-performance-tuner.md") && !tunerDue(taskLog)) { console.log(`Skip ${task}: fewer than ${TUNER_GAP} iterations since last tuner.`); continue; }
   if ((attempts[task] ?? 0) >= MAX_ATTEMPTS) {
     const blockedDir = dir.replace(/queue$/, "blocked");
     await $`mkdir -p ${blockedDir} outbox`;
