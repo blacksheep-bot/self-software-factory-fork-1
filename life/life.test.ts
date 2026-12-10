@@ -28,3 +28,18 @@ test("run is deterministic and snapshots requested steps", () => {
   expect(r1.counts.length).toBe(121);
   expect(Object.keys(r1.snapshots)).toEqual(["100"]);
 });
+
+// Edges wrap (torus). Blinker straddling each edge must oscillate intact.
+const edgeCases: [string, string[], string[]][] = [
+  ["left",   [".....", ".....", "##..#", ".....", "....."], [".....", "#....", "#....", "#....", "....."]],
+  ["right",  [".....", ".....", "#..##", ".....", "....."], [".....", "....#", "....#", "....#", "....."]],
+  ["top",    ["..#..", "..#..", ".....", ".....", "..#.."], [".###.", ".....", ".....", ".....", "....."]],
+  ["bottom", ["..#..", ".....", ".....", "..#..", "..#.."], [".....", ".....", ".....", ".....", ".###."]],
+];
+for (const [edge, a, b] of edgeCases) {
+  test(`blinker wraps across ${edge} edge`, () => {
+    const g = fromRows(a);
+    expect(toRows(step(g))).toEqual(b);
+    expect(toRows(step(step(g)))).toEqual(a);
+  });
+}
