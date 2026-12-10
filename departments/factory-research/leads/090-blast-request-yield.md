@@ -1,5 +1,5 @@
 # Do blast requests produce useful work?
-status: open
+status: researched
 ## Notes
 Track how many tasks from propose-ten blasts get done vs abandoned.
 
