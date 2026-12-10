@@ -1,0 +1,7 @@
+logs/ is gitignored; read it from the main checkout, not your worktree. (perf-tuner done/900)
+ralph.ts is a merge hot spot; parallel slots editing it conflict. Keep ralph.ts edits small. (merge-conflict-rate.md)
+Dashboard and Life game must use different ports, or the game view goes blank. (commit afb7680)
+Failed merge + requeue can make stub duplicates: noteOnTask writes a path main lacks. (duplicate-task-detection.md)
+A just-merged task can be picked again in the same round. (iterations.md 05:15:07, engineering/080-merge-before-pick)
+Overseer rejects research duplicating engineering work (e.g. task-cost-efficiency vs 010-cost-gating); check commit messages. (task-outcome-measurement.md)
+Recurring tasks (performance-tuner, propose-ten-tasks) are intended repeats, not duplicates. (factory-research/done)

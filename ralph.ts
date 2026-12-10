@@ -1,3 +1,4 @@
+import { factsSection } from "./facts";
 // One iteration of the factory loop. The factory may rewrite this file.
 // If `ral` stops (e.g. a bad edit here), run: git checkout ralph-good -- ralph.ts && ./ral
 import { duplicateSlugs } from "./dupes";
@@ -449,7 +450,7 @@ const workerPrompt = async (dir: string, file: string) => {
   }
   const persona = await personality(await pickAgent(body, deptMatch?.[1]));
   return `${persona}You are one iteration of a self-building software factory.
-Read PLAN.md for the design.
+Read PLAN.md for the design.${await factsSection()}
 
 Your task (${task}):
 
@@ -461,6 +462,7 @@ Rules:
 - You may edit ralph.ts. The next iteration runs your new version.
 - Don't edit ral.
 - When this task is complete, move ${task} to ${doneDir}/. If it needs more steps, leave it in place and update it.
+- If you discovered something a future iteration would need, add one line to docs/FACTS.md (max 40 lines).
 - Commit your changes.`;
 };
 
