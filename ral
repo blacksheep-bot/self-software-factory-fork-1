@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Frozen outer loop. Re-reads ralph.ts from disk every iteration.
+# On failure it stops, so the supervising agent session can recover it.
+cd "$(dirname "$0")"
+while true; do
+  bun ralph.ts || { echo "ralph.ts failed (exit $?). Stopping for recovery."; exit 1; }
+done
