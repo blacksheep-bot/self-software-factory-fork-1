@@ -1,5 +1,5 @@
 # How often do parallel slots collide at merge?
-status: open
+status: researched
 ## Notes
 Requeues like slot/2/030-outcome-log show unmerged branches. Measure conflict/requeue rate per slot count and identify which files cause collisions.
 
