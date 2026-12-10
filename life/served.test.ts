@@ -10,7 +10,8 @@ async function servedJs(port: number, path: string) {
 }
 function run(code: string) {
   let rects = 0;
-  const ctx = { fillStyle: "", fillRect: () => rects++ };
+  const noop = () => {};
+  const ctx = { fillStyle: "", fillRect: () => rects++, clearRect: noop, beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop };
   const els: Record<string, any> = {};
   const document = { getElementById: (id: string) => (els[id] ??= { textContent: "", getContext: () => ctx }) };
   const ticks: (() => void)[] = [];
