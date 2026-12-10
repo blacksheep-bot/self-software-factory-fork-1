@@ -44,7 +44,7 @@ The iteration starts: do I have something to do?
    - Assign work from the queue.
    - Agents work on worktrees.
    - There is an algorithm for deciding what gets prioritised.
-     - e.g. there are 4 slots. One is reserved for research agents, so if there are any tasks in the research queue, the top one gets put in.
+     - e.g. there are 10 slots. One is reserved for research agents, so if there are any tasks in the research queue, the top one gets put in.
      - If there are no research tasks, that slot can be used by something else.
 
 ### Dashboard
@@ -78,7 +78,7 @@ flowchart TD
   Overseer -.->|uses| Matrix
   Matrix -->|top task| Slots
 
-  subgraph Slots["Slots (e.g. 4, one reserved for research)"]
+  subgraph Slots["Slots (e.g. 10, one reserved for research)"]
     Workers["Worker agents, on worktrees"]
   end
 ```
