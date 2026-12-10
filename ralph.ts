@@ -1,5 +1,6 @@
 // One iteration of the factory loop. The factory may rewrite this file.
 // If `ral` stops (e.g. a bad edit here), run: git checkout ralph-good -- ralph.ts && ./ral
+import { duplicateSlugs } from "./dupes";
 import { $ } from "bun";
 import { appendFile, readdir } from "node:fs/promises";
 import { TUNER_GAP, tunerDue, tuneDue } from "./tasklog";
@@ -267,6 +268,7 @@ for (const dir of queueDirs) {
   for (const file of files) if (file.endsWith(".md")) tasks.push({ dir, file });
 }
 tasks.sort((a, b) => a.file.localeCompare(b.file) || a.dir.localeCompare(b.dir));
+for (const [slug, paths] of duplicateSlugs(tasks)) console.warn(`Duplicate task slug ${slug}: ${paths.join(", ")}`);
 
 // With slots still running, carry on so finished ones get reaped.
 if (tasks.length === 0 && running(await readState()).length === 0) {
