@@ -1,0 +1,85 @@
+// Slots: up to MAX_SLOTS worker agents run concurrently, each in its own git
+// worktree (worktrees/slot-<n>) on its own branch (slot/<n>/<task>). State
+// lives in .slots/state.json so each ralph iteration knows which slots are
+// busy. A slot's status is "running" while its agent works and
+// "waiting-merge" once it has finished; the merge step frees it.
+import { $ } from "bun";
+
+export const MAX_SLOTS = 4;
+export const STATE_FILE = ".slots/state.json";
+
+export type SlotStatus = "running" | "waiting-merge";
+export interface Slot {
+  id: number;
+  task: string; // queue path, e.g. departments/engineering/queue/010-x.md
+  branch: string;
+  worktree: string;
+  status: SlotStatus;
+  pid?: number;
+  started: string;
+  finished?: string;
+}
+export interface SlotState { slots: Slot[] }
+
+export async function readState(file = STATE_FILE): Promise<SlotState> {
+  const f = Bun.file(file);
+  if (!(await f.exists())) return { slots: [] };
+  return JSON.parse(await f.text()) as SlotState;
+}
+
+export async function writeState(state: SlotState, file = STATE_FILE) {
+  await $`mkdir -p ${file.replace(/\/[^/]+$/, "")}`;
+  await Bun.write(file, JSON.stringify(state, null, 2) + "\n");
+}
+
+export function freeSlotId(state: SlotState, max = MAX_SLOTS): number | null {
+  const used = new Set(state.slots.map((s) => s.id));
+  for (let i = 0; i < max; i++) if (!used.has(i)) return i;
+  return null;
+}
+
+export function branchFor(id: number, task: string): string {
+  const name = task.replace(/^.*\//, "").replace(/\.md$/, "").replace(/[^A-Za-z0-9._-]+/g, "-");
+  return `slot/${id}/${name}`;
+}
+
+// Claim a free slot for a task: create its worktree and branch from HEAD and
+// record it as running. Returns null if every slot is busy or the task is
+// already in a slot.
+export async function claimSlot(task: string, file = STATE_FILE): Promise<Slot | null> {
+  const state = await readState(file);
+  if (state.slots.some((s) => s.task === task)) return null;
+  const id = freeSlotId(state);
+  if (id === null) return null;
+  const branch = branchFor(id, task);
+  const worktree = `worktrees/slot-${id}`;
+  await $`git worktree add -B ${branch} ${worktree} HEAD`.quiet();
+  const slot: Slot = { id, task, branch, worktree, status: "running", started: new Date().toISOString() };
+  state.slots.push(slot);
+  await writeState(state, file);
+  return slot;
+}
+
+export async function markWaitingMerge(id: number, file = STATE_FILE) {
+  const state = await readState(file);
+  const s = state.slots.find((x) => x.id === id);
+  if (!s) return;
+  s.status = "waiting-merge";
+  s.finished = new Date().toISOString();
+  delete s.pid;
+  await writeState(state, file);
+}
+
+// Free a slot after its branch is merged (or abandoned): remove the worktree
+// and drop it from state. The branch is kept for the merge step to delete.
+export async function releaseSlot(id: number, file = STATE_FILE) {
+  const state = await readState(file);
+  const s = state.slots.find((x) => x.id === id);
+  if (!s) return;
+  await $`git worktree remove --force ${s.worktree}`.quiet().nothrow();
+  state.slots = state.slots.filter((x) => x.id !== id);
+  await writeState(state, file);
+}
+
+export const waitingMerge = (state: SlotState) => state.slots.filter((s) => s.status === "waiting-merge");
+export const running = (state: SlotState) => state.slots.filter((s) => s.status === "running");
