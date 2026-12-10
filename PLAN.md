@@ -47,6 +47,10 @@ The iteration starts: do I have something to do?
      - e.g. there are 4 slots. One is reserved for research agents, so if there are any tasks in the research queue, the top one gets put in.
      - If there are no research tasks, that slot can be used by something else.
 
+### Dashboard
+
+Start it with `bun dashboard/server.ts` (http://localhost:3000, or set `PORT`). It shows each department's head, queue and mailbox, what ralph is running now and for how long (from `logs/status.json`), and recent entries from `logs/iterations.md`.
+
 ### Queues
 
 - Every department has its own queue.

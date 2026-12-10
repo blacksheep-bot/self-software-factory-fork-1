@@ -1,0 +1,43 @@
+// Factory status dashboard. Run: bun dashboard/server.ts (port 3000, or PORT).
+import index from "./index.html";
+import { readdir } from "node:fs/promises";
+
+const root = new URL("..", import.meta.url).pathname;
+const list = async (p: string) =>
+  (await readdir(root + p).catch(() => [] as string[])).filter((f) => !f.startsWith(".") && f !== "read");
+const text = async (p: string) => {
+  const f = Bun.file(root + p);
+  return (await f.exists()) ? await f.text() : "";
+};
+
+async function status() {
+  const departments = [];
+  for (const d of (await list("departments")).sort()) {
+    const head = await text(`departments/${d}/head.md`);
+    departments.push({
+      name: d,
+      head: head.split("\n").find((l) => l.trim() && !l.startsWith("#"))?.trim() ?? "",
+      queue: (await list(`departments/${d}/queue`)).filter((f) => f.endsWith(".md")).sort(),
+      mailbox: (await list(`departments/${d}/mailbox`)).length,
+    });
+  }
+  const raw = await text("logs/status.json");
+  const log = await text("logs/iterations.md");
+  const recent = log.split(/\n(?=## )/).slice(1).slice(-10).reverse();
+  return {
+    now: new Date().toISOString(),
+    current: raw ? JSON.parse(raw) : null,
+    bootstrapQueue: (await list("queue")).filter((f) => f.endsWith(".md")).sort(),
+    departments,
+    recent,
+  };
+}
+
+const server = Bun.serve({
+  port: Number(process.env.PORT ?? 3000),
+  routes: {
+    "/": index,
+    "/api/status": async () => Response.json(await status()),
+  },
+});
+console.log(`Dashboard at ${server.url}`);

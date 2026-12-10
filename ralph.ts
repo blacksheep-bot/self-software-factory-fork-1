@@ -34,6 +34,13 @@ async function logPush(result: string) {
   await appendLog(`- Push: ${result}\n`);
 }
 
+// Current run state for the dashboard (dashboard/server.ts reads it).
+const STATUS = "logs/status.json";
+async function setStatus(state: { department: string; task: string; role: string } | null) {
+  await $`mkdir -p logs`;
+  await Bun.write(STATUS, JSON.stringify(state ? { ...state, started: new Date().toISOString() } : { idle: true, since: new Date().toISOString() }, null, 2) + "\n");
+}
+
 // Step 1: file new human messages from inbox/ into a department head's mailbox.
 const departments = (await readdir("departments").catch(() => [] as string[])).sort();
 const inbox = (await readdir("inbox").catch(() => [] as string[])).filter((f) => !f.startsWith(".")).sort();
@@ -73,8 +80,10 @@ Do this, then stop:
 - If you want another department to do work, write a proposal to proposals/<NNN>-${d}-to-<dept>-<name>.md. Don't write to other departments' queues.
 - You may update the goal in head.md only if a human message asks for it.
 - Commit your changes.`;
+  await setStatus({ department: d, task: "head review", role: "head" });
   const hr = await $`claude -p ${headPrompt} --dangerously-skip-permissions`.nothrow();
   if (hr.exitCode !== 0) errors.push(`claude exited ${hr.exitCode}`);
+  await setStatus(null);
   await Bun.write(lastRun, String(Date.now()));
   await logEntry(`head of ${d}`, `mail: ${mail.join(", ") || "none"}; queue: ${queued.join(", ") || "empty"}`);
   const st = await $`git status --porcelain`.text();
@@ -136,8 +145,10 @@ Rules:
 - When this task is complete, move ${task} to ${doneDir}/. If it needs more steps, leave it in place and update it.
 - Commit your changes.`;
 
+await setStatus({ department: deptMatch?.[1] ?? "bootstrap", task, role: "worker" });
 const wr = await $`claude -p ${prompt} --dangerously-skip-permissions`.nothrow();
 if (wr.exitCode !== 0) errors.push(`claude exited ${wr.exitCode}`);
+await setStatus(null);
 const finished = !(await Bun.file(task).exists());
 await logEntry("worker", `${task} (${finished ? "moved to done" : "still queued"})`);
 
