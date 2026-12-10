@@ -2,5 +2,6 @@
   "maxSlots": 10,
   "personalitySlots": 5,
   "personalityChars": 200,
-  "agentsPerDepartment": {}
+  "agentsPerDepartment": {},
+  "workerTimeoutMinutes": 90
 }
