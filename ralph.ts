@@ -5,6 +5,7 @@ import { readdir } from "node:fs/promises";
 import { prioritise, RESEARCH_DEPTS, type DeptQueue } from "./prioritise";
 import { MAX_SLOTS as DEFAULT_MAX_SLOTS, claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, releaseSlot, running, setPid, waitingMerge } from "./slots";
 import { pickDept, pendingMail } from "./route";
+import { idleRatio } from "./idle";
 
 const SLEEP_MINUTES = 5;
 // Performance tuners edit tuning.json (see PLAN.md "Performance tuners").
@@ -133,7 +134,9 @@ async function tagIfGood() {
 const STATUS = "logs/status.json";
 async function setStatus(state: { department: string; task: string; role: string } | null) {
   await $`mkdir -p logs`;
-  await Bun.write(STATUS, JSON.stringify(state ? { ...state, started: new Date().toISOString() } : { idle: true, since: new Date().toISOString() }, null, 2) + "\n");
+  const log = Bun.file(LOG);
+  const idle_ratio = idleRatio((await log.exists()) ? await log.text() : "");
+  await Bun.write(STATUS, JSON.stringify(state ? { ...state, started: new Date().toISOString(), idle_ratio } : { idle: true, since: new Date().toISOString(), idle_ratio }, null, 2) + "\n");
 }
 
 // Step 1: file new human messages from inbox/ into a department head's mailbox.
