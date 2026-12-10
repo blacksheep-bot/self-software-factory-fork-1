@@ -22,6 +22,12 @@ async function refresh() {
     </div>`)
     .join("");
   $("bootstrap").innerHTML = s.bootstrapQueue.map((q: string) => `<li>${esc(q)}</li>`).join("") || "<li>empty</li>";
+  const m: string[] = s.metrics ?? [];
+  $("evals").innerHTML = s.evals?.length
+    ? `<table><tr><th>When</th><th>Ruleset</th>${m.map((k) => `<th>${esc(k)}</th>`).join("")}</tr>${s.evals
+        .map((r: any) => `<tr><td>${esc(r.at)}</td><td>${esc(r.ruleset)}</td>${m.map((k) => `<td>${r.metrics[k] ?? ""}</td>`).join("")}</tr>`)
+        .join("")}</table>`
+    : "<p>No eval runs yet (logs/evals.jsonl).</p>";
   $("recent").innerHTML = s.recent.map((r: string) => `<pre>${esc(r)}</pre>`).join("");
 }
 refresh();

@@ -9,6 +9,7 @@
   .card { border: 1px solid #ccc; border-radius: 6px; padding: 1rem; }
   .running { border-color: #2a7; background: #f0fbf5; }
   pre { background: #f6f6f6; padding: .5rem; white-space: pre-wrap; }
+  table { border-collapse: collapse; } td, th { border: 1px solid #ccc; padding: .25rem .5rem; }
   small { color: #666; }
 </style>
 </head>
@@ -20,6 +21,8 @@
 <div id="depts" class="grid"></div>
 <h2>Bootstrap queue</h2>
 <ul id="bootstrap"></ul>
+<h2>Fitness (recent eval runs)</h2>
+<div id="evals"></div>
 <h2>Recent iterations</h2>
 <div id="recent"></div>
 <script type="module" src="./app.ts"></script>
