@@ -1,0 +1,14 @@
+{
+  "extraKnownMarketplaces": {
+    "catwalk": {
+      "source": {
+        "source": "github",
+        "repo": "dwjohnston/catwalk",
+        "ref": "7fdbf4ae3a57d573a22c20f21252dfcc95563b45ab01b28d726d26312f2a2e4c"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "catwalk@catwalk": true
+  }
+}
