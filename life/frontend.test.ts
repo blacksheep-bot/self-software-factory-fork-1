@@ -1,0 +1,21 @@
+import { test, expect } from "bun:test";
+
+// Cause of blank game view: life/serve.ts and dashboard/server.ts both took port 3000.
+// This checks the frontend actually draws cells given a DOM.
+test("frontend draws live cells on the canvas", async () => {
+  const out = await Bun.build({ entrypoints: [import.meta.dir + "/frontend.ts"], target: "browser" });
+  const code = await out.outputs[0]!.text();
+  let rects = 0;
+  const ctx = { fillStyle: "", fillRect: () => rects++ };
+  const els: Record<string, any> = {};
+  const document = { getElementById: (id: string) => (els[id] ??= { textContent: "", getContext: () => ctx }) };
+  new Function("document", "setInterval", code)(document, () => 0);
+  expect(els.c.width).toBeGreaterThan(0);
+  expect(Number(els.live.textContent)).toBeGreaterThan(0);
+  expect(rects).toBe(1 + Number(els.live.textContent));
+});
+
+test("game view port differs from dashboard port", async () => {
+  const src = await Bun.file(import.meta.dir + "/serve.ts").text();
+  expect(src).not.toContain("?? 3000");
+});

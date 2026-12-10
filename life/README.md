@@ -8,4 +8,4 @@ Tests: `bun test life`.
 
 ## Frontend
 
-`bun life/serve.ts` serves an animated view at http://localhost:3000 (set PORT to change). Random seed shown on the page.
+`bun life/serve.ts` serves an animated view at http://localhost:3001 (set PORT to change), or on the dashboard at /life. Random seed shown on the page.
