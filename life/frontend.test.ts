@@ -64,3 +64,22 @@ test("speed slider changes tick interval", async () => {
   els.speed.oninput();
   expect(ms).toEqual([100, 40]);
 });
+
+test("gen and live counters update each tick; text after 3 steps", async () => {
+  const out = await Bun.build({ entrypoints: [import.meta.dir + "/frontend.ts"], target: "browser" });
+  const code = await out.outputs[0]!.text();
+  let rects = 0;
+  const ctx = { fillStyle: "", fillRect: () => rects++ };
+  const els: Record<string, any> = {};
+  const document = { getElementById: (id: string) => (els[id] ??= { textContent: "", getContext: () => ctx }) };
+  let tick = () => {};
+  new Function("document", "setInterval", code)(document, (f: () => void) => { tick = f; return 0; });
+  for (let i = 1; i <= 3; i++) {
+    rects = 0;
+    tick();
+    expect(els.step.textContent).toBe(String(i));
+    expect(els.live.textContent).toBe(String(rects - 1));
+  }
+  expect(els.step.textContent).toBe("3");
+  expect(els.live.textContent).toMatch(/^\d+$/);
+});
