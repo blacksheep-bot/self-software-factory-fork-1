@@ -41,3 +41,18 @@ test("blinker period 2, soup non-empty, every dropdown option loads", () => {
   expect(Array.from(step(step(b)).cells)).toEqual(Array.from(b.cells));
   for (const k of Object.keys(PATTERNS) as (keyof typeof PATTERNS)[]) expect(liveCount(seedPattern(k, 12, 12))).toBeGreaterThan(0);
 });
+
+// Edges wrap (torus). Blinker straddling each edge must oscillate intact.
+const edgeCases: [string, string[], string[]][] = [
+  ["left",   [".....", ".....", "##..#", ".....", "....."], [".....", "#....", "#....", "#....", "....."]],
+  ["right",  [".....", ".....", "#..##", ".....", "....."], [".....", "....#", "....#", "....#", "....."]],
+  ["top",    ["..#..", "..#..", ".....", ".....", "..#.."], [".###.", ".....", ".....", ".....", "....."]],
+  ["bottom", ["..#..", ".....", ".....", "..#..", "..#.."], [".....", ".....", ".....", ".....", ".###."]],
+];
+for (const [edge, a, b] of edgeCases) {
+  test(`blinker wraps across ${edge} edge`, () => {
+    const g = fromRows(a);
+    expect(toRows(step(g))).toEqual(b);
+    expect(toRows(step(step(g)))).toEqual(a);
+  });
+}
