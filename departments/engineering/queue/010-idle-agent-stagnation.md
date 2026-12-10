@@ -13,6 +13,7 @@ Done when: the changes are merged and the idle ratio is reported in status.json.
 
 ## Progress
 - [x] 1. Head prompt: empty queue → add 1-3 tasks with "Done when" or write idle.md.
-- [ ] 2. Idle ratio in status.json + override.
+- [x] 2a. Idle ratio (last 20 worker passes) in status.json (idle.ts).
+- [ ] 2b. Above 40% idle ratio, run the head with the largest goal gap, overriding recentlyIdle.
 - [ ] 3. Gate recurring tasks on outcome.
 - [ ] 4. Worker prompt follow-up line.
