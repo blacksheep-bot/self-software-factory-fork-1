@@ -1,6 +1,7 @@
 // One iteration of the factory loop. The factory may rewrite this file.
 import { $ } from "bun";
 import { readdir } from "node:fs/promises";
+import { claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, running, setPid, waitingMerge } from "./slots";
 
 const SLEEP_MINUTES = 5;
 
@@ -140,22 +141,71 @@ if (tasks.length === 0) {
   process.exit(0);
 }
 
-const { dir, file } = tasks[0]!;
-const task = `${dir}/${file}`;
-const doneDir = dir.replace(/queue$/, "done");
-const body = await Bun.file(task).text();
-console.log(`Working on ${task}`);
+// Step 3: worker slots. Up to MAX_SLOTS workers run concurrently, each in its
+// own worktree (see slots.ts). Ralph doesn't block on them: each iteration
+// reaps finished slots (verify + commit in the worktree, mark waiting-merge),
+// then starts workers in free slots. Merging waiting slots is task 060.
+const verifyIn = async (cwd: string, base: string): Promise<string | null> => {
+  const checks: { name: string; run: () => Promise<{ exitCode: number; stdout: Buffer; stderr: Buffer }> }[] = [
+    { name: "bun check", run: () => $`bun check`.cwd(cwd).quiet().nothrow() },
+  ];
+  const tests = (await $`git ls-files '*.test.ts' '*.test.tsx'`.cwd(cwd).text()).trim();
+  if (tests) checks.push({ name: "bun test", run: () => $`bun test`.cwd(cwd).quiet().nothrow() });
+  const changed = (await $`git diff --name-only ${base} HEAD`.cwd(cwd).text()).split("\n");
+  if (changed.includes("ralph.ts")) {
+    checks.push({ name: "bun build ralph.ts", run: () => $`bun build ralph.ts --target=bun --outdir=/tmp/ralph-gate-build`.cwd(cwd).quiet().nothrow() });
+  }
+  for (const c of checks) {
+    const r = await c.run();
+    if (r.exitCode !== 0) {
+      const out = (r.stdout.toString() + r.stderr.toString()).trim().slice(-4000);
+      return `${c.name} failed (exit ${r.exitCode}):\n\n${out}`;
+    }
+  }
+  return null;
+};
+const commitIn = async (cwd: string, msg: string) => {
+  if ((await $`git status --porcelain`.cwd(cwd).text()).trim()) {
+    await $`git add -A`.cwd(cwd);
+    await $`git commit -m ${msg}`.cwd(cwd).nothrow();
+  }
+};
 
-// Heads read their mailbox: include it when the task belongs to a department.
-let mailboxNote = "";
-const deptMatch = dir.match(/^departments\/([^/]+)\/queue$/);
-if (deptMatch) {
-  const mb = `departments/${deptMatch[1]}/mailbox`;
-  const msgs = (await readdir(mb).catch(() => [] as string[])).filter((f) => !f.startsWith("."));
-  if (msgs.length) mailboxNote = `\n\nYour department's mailbox (${mb}/) has human messages: ${msgs.join(", ")}. Read them; once handled, move them to ${mb}/read/.`;
+// Reap: running slots whose agent has exited get verified and committed.
+const reaped: string[] = [];
+for (const s of running(await readState())) {
+  if (isAlive(s.pid)) continue;
+  await commitIn(s.worktree, `ralph: ${s.task}`);
+  const base = (await $`git merge-base main HEAD`.cwd(s.worktree).text()).trim();
+  const failure = await verifyIn(s.worktree, base);
+  if (failure) {
+    // Record the errors on the task in the slot branch; the merge step (060)
+    // decides what to do with failed branches.
+    const tf = `${s.worktree}/${s.task}`;
+    const prev = (await Bun.file(tf).exists()) ? await Bun.file(tf).text() : "";
+    await Bun.write(`${s.worktree}/.verify-failed`, failure + "\n");
+    if (prev) await Bun.write(tf, `${prev}\n\n## Verification failed (${started})\n\n\`\`\`\n${failure}\n\`\`\`\n`);
+    await commitIn(s.worktree, `ralph: verification failed for ${s.task}`);
+    errors.push(`slot ${s.id}: verification failed for ${s.task}`);
+  }
+  await markWaitingMerge(s.id);
+  reaped.push(`slot ${s.id} ${s.task} (${failure ? "verification failed" : "ok"})`);
+  console.log(`Slot ${s.id} finished ${s.task}${failure ? " (verification failed)" : ""}; waiting to merge.`);
 }
 
-const prompt = `You are one iteration of a self-building software factory.
+// Claim: start workers for the next queued tasks not already in a slot.
+const workerPrompt = async (dir: string, file: string) => {
+  const task = `${dir}/${file}`;
+  const doneDir = dir.replace(/queue$/, "done");
+  const body = await Bun.file(task).text();
+  let mailboxNote = "";
+  const deptMatch = dir.match(/^departments\/([^/]+)\/queue$/);
+  if (deptMatch) {
+    const mb = `departments/${deptMatch[1]}/mailbox`;
+    const msgs = (await readdir(mb).catch(() => [] as string[])).filter((f) => !f.startsWith("."));
+    if (msgs.length) mailboxNote = `\n\nYour department's mailbox (${mb}/) has human messages: ${msgs.join(", ")}. Read them; once handled, move them to ${mb}/read/.`;
+  }
+  return `You are one iteration of a self-building software factory.
 Read PLAN.md for the design.
 
 Your task (${task}):
@@ -169,57 +219,35 @@ Rules:
 - Don't edit ral.
 - When this task is complete, move ${task} to ${doneDir}/. If it needs more steps, leave it in place and update it.
 - Commit your changes.`;
+};
 
-const startHead = (await $`git rev-parse HEAD`.text()).trim();
-await setStatus({ department: deptMatch?.[1] ?? "bootstrap", task, role: "worker" });
-const wr = await $`claude -p ${prompt} --dangerously-skip-permissions`.nothrow();
-if (wr.exitCode !== 0) errors.push(`claude exited ${wr.exitCode}`);
-await setStatus(null);
-// Verification gate: commit the agent's work, then check it. On failure the
-// work goes to a failed/<task> branch, main is reset, and the errors are
-// appended to the task file so the next iteration retries with them in hand.
-async function commitAll(msg: string) {
-  if ((await $`git status --porcelain`.text()).trim()) {
-    await $`git add -A`;
-    await $`git commit -m ${msg}`;
-  }
-}
-await commitAll(`ralph: ${task}`);
-
-async function verify(): Promise<string | null> {
-  const checks: { name: string; run: () => Promise<{ exitCode: number; stdout: Buffer; stderr: Buffer }> }[] = [
-    { name: "bun check", run: () => $`bun check`.quiet().nothrow() },
-  ];
-  const tests = (await $`git ls-files '*.test.ts' '*.test.tsx'`.text()).trim();
-  if (tests) checks.push({ name: "bun test", run: () => $`bun test`.quiet().nothrow() });
-  const changed = (await $`git diff --name-only ${startHead} HEAD`.text()).split("\n");
-  if (changed.includes("ralph.ts")) {
-    checks.push({ name: "bun build ralph.ts", run: () => $`bun build ralph.ts --target=bun --outdir=/tmp/ralph-gate-build`.quiet().nothrow() });
-  }
-  for (const c of checks) {
-    const r = await c.run();
-    if (r.exitCode !== 0) {
-      const out = (r.stdout.toString() + r.stderr.toString()).trim().slice(-4000);
-      return `${c.name} failed (exit ${r.exitCode}):\n\n${out}`;
-    }
-  }
-  return null;
+const started_: string[] = [];
+for (const { dir, file } of tasks) {
+  const task = `${dir}/${file}`;
+  const state = await readState();
+  if (state.slots.some((s) => s.task === task)) continue;
+  if (freeSlotId(state) === null) break;
+  const slot = await claimSlot(task);
+  if (!slot) continue;
+  const prompt = await workerPrompt(dir, file);
+  await $`mkdir -p logs/slots`;
+  const out = Bun.file(`logs/slots/slot-${slot.id}.log`);
+  const proc = Bun.spawn(["setsid", "claude", "-p", prompt, "--dangerously-skip-permissions"], {
+    cwd: slot.worktree, stdin: "ignore", stdout: out, stderr: out,
+  });
+  proc.unref();
+  await setPid(slot.id, proc.pid);
+  started_.push(`slot ${slot.id} ${task}`);
+  console.log(`Slot ${slot.id}: started ${task} (pid ${proc.pid}) in ${slot.worktree}`);
 }
 
-const failure = await verify();
-let finished: boolean;
-if (failure) {
-  const branch = `failed/${task.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/\.md$/, "")}`;
-  await $`git branch -f ${branch} HEAD`;
-  await $`git reset --hard ${startHead}`;
-  errors.push(`verification failed; work saved on ${branch}`);
-  const prevBody = await Bun.file(task).text();
-  await Bun.write(task, `${prevBody}\n\n## Verification failed (${started})\n\nWork saved on branch \`${branch}\`. Fix these errors:\n\n\`\`\`\n${failure}\n\`\`\`\n`);
-  console.log(`Verification failed; work saved on ${branch}, main reset.`);
-  finished = false;
-} else {
-  finished = !(await Bun.file(task).exists());
+const final = await readState();
+await Bun.write(STATUS, JSON.stringify({ slots: final.slots, at: new Date().toISOString() }, null, 2) + "\n");
+await logEntry("workers", `reaped: ${reaped.join(", ") || "none"}; started: ${started_.join(", ") || "none"}; running: ${running(final).length}; waiting-merge: ${waitingMerge(final).length}`);
+if ((await $`git status --porcelain`.text()).trim()) {
+  await $`git add -A`;
+  await $`git commit -m ${"ralph: slots"}`;
 }
-await logEntry("worker", `${task} (${failure ? "verification failed" : finished ? "moved to done" : "still queued"})`);
-await commitAll(failure ? `ralph: verification failed for ${task}` : `ralph: log ${task}`);
 await logPush(await push());
+// Nothing new to start: wait a bit so the loop doesn't spin while workers run.
+if (!started_.length && !reaped.length) await Bun.sleep(60_000);

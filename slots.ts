@@ -83,3 +83,16 @@ export async function releaseSlot(id: number, file = STATE_FILE) {
 
 export const waitingMerge = (state: SlotState) => state.slots.filter((s) => s.status === "waiting-merge");
 export const running = (state: SlotState) => state.slots.filter((s) => s.status === "running");
+
+export async function setPid(id: number, pid: number, file = STATE_FILE) {
+  const state = await readState(file);
+  const s = state.slots.find((x) => x.id === id);
+  if (!s) return;
+  s.pid = pid;
+  await writeState(state, file);
+}
+
+export function isAlive(pid: number | undefined): boolean {
+  if (!pid) return false;
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
