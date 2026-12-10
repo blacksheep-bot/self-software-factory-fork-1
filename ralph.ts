@@ -8,6 +8,7 @@ import { MAX_SLOTS as DEFAULT_MAX_SLOTS, claimSlot, freeSlotId, isAlive, markWai
 import { pickDept, pendingMail } from "./route";
 import { idleRatio, headToWake } from "./idle";
 import { makeLock } from "./lock";
+import { OUTCOMES_LOG, testsAdded } from "./outcomes";
 
 const SLEEP_MINUTES = 5;
 // Performance tuners edit tuning.json (see PLAN.md "Performance tuners").
@@ -388,6 +389,11 @@ for (const s of waitingMerge(await readState())) {
       merged.push(`${s.branch} (${ralphOk ? "personality" : "ralph.ts"} check failed; requeued)`);
     } else if (r.exitCode === 0) {
       merged.push(`${s.branch} (merged)`);
+      // Outcome log: verification passed (incl. bun test) to get here.
+      const sha = (await $`git rev-parse HEAD`.text()).trim();
+      const ns = await $`git diff --name-status HEAD~1 HEAD`.quiet().nothrow().text();
+      const cost = (await Bun.file(TASKS_LOG).text().catch(() => "")).split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } }).reverse().find((e) => e.task === s.task)?.cost ?? 0;
+      await appendFile(OUTCOMES_LOG, JSON.stringify({ time: new Date().toISOString(), task: s.task, branch: s.branch, merge: sha, cost, tests: "pass", tests_added: testsAdded(ns), files_changed: ns.split("\n").filter(Boolean).map((l) => l.split("\t").pop()) }) + "\n").catch(() => {});
       await releaseSlot(s.id);
       await $`git branch -D ${s.branch}`.quiet().nothrow();
       continue;
