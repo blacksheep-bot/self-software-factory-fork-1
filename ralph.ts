@@ -78,6 +78,24 @@ async function appendLog(text: string) {
 async function logEntry(who: string, tasks: string) {
   const cost = costs.reduce((a, b) => a + b, 0);
   await appendLog(`\n## ${started}\n- Ran: ${who}\n- Tasks: ${tasks}\n- Cost: $${cost.toFixed(4)}\n- Errors: ${errors.length ? errors.join("; ") : "none"}\n`);
+  await circuitBreaker();
+}
+
+// Circuit breaker: after FAIL_LIMIT iterations in a row with errors, write STOP
+// with the last errors. logs/failures.json holds the streak and recent errors.
+const FAIL_LIMIT = 3;
+const FAILURES = "logs/failures.json";
+async function circuitBreaker() {
+  const f = Bun.file(FAILURES);
+  const s: { streak: number; recent: string[][] } = (await f.exists()) ? await f.json().catch(() => ({ streak: 0, recent: [] })) : { streak: 0, recent: [] };
+  if (errors.length === 0) s.streak = 0, s.recent = [];
+  else s.streak++, s.recent = [...s.recent, errors].slice(-FAIL_LIMIT);
+  await Bun.write(FAILURES, JSON.stringify(s, null, 2) + "\n");
+  if (s.streak >= FAIL_LIMIT && !(await Bun.file(STOP).exists())) {
+    const reason = `Circuit breaker: ${s.streak} iterations in a row failed. Last errors:\n${s.recent.map((e) => "- " + e.join("; ")).join("\n")}\nDelete STOP (and logs/failures.json) to resume.`;
+    await Bun.write(STOP, reason + "\n");
+    console.log(reason);
+  }
 }
 async function logPush(result: string) {
   await appendLog(`- Push: ${result}\n`);
