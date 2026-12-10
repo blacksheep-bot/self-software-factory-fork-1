@@ -19,3 +19,15 @@ test("game view port differs from dashboard port", async () => {
   const src = await Bun.file(import.meta.dir + "/serve.ts").text();
   expect(src).not.toContain("?? 3000");
 });
+
+test("lenia frontend draws cells", async () => {
+  const out = await Bun.build({ entrypoints: [import.meta.dir + "/lenia-frontend.ts"], target: "browser" });
+  const code = await out.outputs[0]!.text();
+  let rects = 0;
+  const ctx = { fillStyle: "", fillRect: () => rects++ };
+  const els: Record<string, any> = {};
+  const document = { getElementById: (id: string) => (els[id] ??= { textContent: "", getContext: () => ctx }) };
+  new Function("document", "setInterval", code)(document, () => 0);
+  expect(Number(els.mass.textContent)).toBeGreaterThan(0);
+  expect(rects).toBeGreaterThan(1);
+});
