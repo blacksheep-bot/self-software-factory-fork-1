@@ -2,7 +2,8 @@
 // If `ral` stops (e.g. a bad edit here), run: git checkout ralph-good -- ralph.ts && ./ral
 import { $ } from "bun";
 import { readdir } from "node:fs/promises";
-import { claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, releaseSlot, running, setPid, waitingMerge } from "./slots";
+import { prioritise, RESEARCH_DEPTS, type DeptQueue } from "./prioritise";
+import { MAX_SLOTS, claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, releaseSlot, running, setPid, waitingMerge } from "./slots";
 
 const SLEEP_MINUTES = 5;
 
@@ -387,13 +388,13 @@ const ATTEMPTS = "logs/attempts.json";
 const attempts: Record<string, number> = (await Bun.file(ATTEMPTS).exists()) ? await Bun.file(ATTEMPTS).json().catch(() => ({})) : {};
 const blocked: string[] = [];
 
-const started_: string[] = [];
+// Eligible tasks: still queued, not in a slot, not blocked (blocking happens here).
+const eligible: { dir: string; file: string }[] = [];
 for (const { dir, file } of tasks) {
   const task = `${dir}/${file}`;
   if (!(await Bun.file(task).exists())) continue; // moved to done by a merge this iteration
   const state = await readState();
   if (state.slots.some((s) => s.task === task)) continue;
-  if (await Bun.file(STOP).exists()) break; // budget spent while reaping
   if ((attempts[task] ?? 0) >= MAX_ATTEMPTS) {
     const blockedDir = dir.replace(/queue$/, "blocked");
     await $`mkdir -p ${blockedDir} outbox`;
@@ -407,7 +408,28 @@ Read the notes on the task, then move it back to ${dir}/ and remove its entry fr
     console.log(`Blocked ${task} after ${attempts[task]} attempts.`);
     continue;
   }
-  if (freeSlotId(state) === null) break;
+  eligible.push({ dir, file });
+}
+
+// Pick tasks for free slots with the prioritisation matrix (prioritise.ts).
+const deptOf = (dir: string) => dir.match(/^departments\/([^/]+)\/queue$/)?.[1] ?? "bootstrap";
+const queues: DeptQueue[] = [];
+for (const t of eligible) {
+  const dept = deptOf(t.dir);
+  let q = queues.find((x) => x.dept === dept);
+  if (!q) queues.push(q = { dept, research: RESEARCH_DEPTS.includes(dept), tasks: [] });
+  q.tasks.push(`${t.dir}/${t.file}`);
+}
+const preState = await readState();
+const researchRunning = preState.slots.some((s) => RESEARCH_DEPTS.some((d) => s.task.startsWith(`departments/${d}/`)));
+const picked = prioritise(queues, MAX_SLOTS - preState.slots.length, researchRunning);
+
+const started_: string[] = [];
+for (const task of picked) {
+  const i = task.lastIndexOf("/");
+  const dir = task.slice(0, i), file = task.slice(i + 1);
+  if (await Bun.file(STOP).exists()) break; // budget spent while reaping
+  if (freeSlotId(await readState()) === null) break;
   const slot = await claimSlot(task);
   if (!slot) continue;
   const prompt = await workerPrompt(dir, file);
