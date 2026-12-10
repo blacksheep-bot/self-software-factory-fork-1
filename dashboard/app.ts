@@ -24,6 +24,7 @@ async function refresh() {
   $("current").innerHTML += s.conference ? `<p><b>Conference</b> ${esc(s.conference.dir)}: awaiting ${esc(s.conference.stage)}</p>` : "";
   $("bootstrap").innerHTML = s.bootstrapQueue.map((q: string) => `<li>${esc(q)}</li>`).join("") || "<li>empty</li>";
   const m: string[] = s.metrics ?? [];
+  $("blocked").innerHTML = (s.blocked ?? []).map((b: { name: string; ageMs: number }) => `<li>${esc(b.name)} (${Math.round(b.ageMs / 3600000)}h)</li>`).join("") || "<li>none</li>";
   $("evals").innerHTML = s.evals?.length
     ? `<table><tr><th>When</th><th>Ruleset</th>${m.map((k) => `<th>${esc(k)}</th>`).join("")}</tr>${s.evals
         .map((r: any) => `<tr><td>${esc(r.at)}</td><td>${esc(r.ruleset)}</td>${m.map((k) => `<td>${r.metrics[k] ?? ""}</td>`).join("")}</tr>`)
