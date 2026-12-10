@@ -183,7 +183,16 @@ for (const d of departments) {
   const lastRun = Bun.file(`departments/${d}/.head-last-run`);
   const recentlyIdle = queued.length === 0 && mail.length === 0 && (await lastRun.exists()) &&
     Date.now() - Number(await lastRun.text()) < 60 * 60_000;
-  if (mail.length === 0 && (queued.length > 0 || recentlyIdle)) continue;
+  // Research heads also run when an open lead's doc (its "doc: <path>" line) exists.
+  let leadReady = false;
+  if (RESEARCH_DEPTS.includes(d)) {
+    for (const f of (await readdir(`departments/${d}/leads`).catch(() => [] as string[])).filter((f) => f.endsWith(".md") && f !== "README.md")) {
+      const t = await Bun.file(`departments/${d}/leads/${f}`).text();
+      const doc = t.match(/^doc:\s*(\S+)/m)?.[1];
+      if (/^status:\s*open/m.test(t) && doc && (await Bun.file(doc).exists())) { leadReady = true; break; }
+    }
+  }
+  if (mail.length === 0 && !leadReady && (queued.length > 0 || recentlyIdle)) continue;
   console.log(`Head of ${d} runs (mail: ${mail.length}, queued: ${queued.length})`);
   const headPrompt = `You are the head of the ${d} department in a self-building software factory.
 Read PLAN.md for the design, and departments/${d}/head.md for your goal.
@@ -197,7 +206,7 @@ Do this, then stop:
 - If you want another department to do work, write a proposal to proposals/<NNN>-${d}-to-<dept>-<name>.md. Don't write to other departments' queues.
 - You may update the goal in head.md only if a human message asks for it.${RESEARCH_DEPTS.includes(d) ? `
 - Leads live in departments/${d}/leads/, one file each (title, status: open/pursue/drop, notes).
-- For each open lead without a queued task, add a worker task to your queue: research it and write a doc under docs/research/.
+- For each open lead without a queued task, add a worker task to your queue: research it and write a doc under docs/research/. Record the doc path in the lead as a line "doc: docs/research/<name>.md".
 - For each open lead whose doc exists in docs/research/, read it and set status to pursue or drop with a note. For pursue, also write a proposal to proposals/<NNN>-${d}-to-<dept>-<name>.md linking the doc.
 - You may add new open leads that serve your goal.` : ""}
 - Commit your changes.`;
