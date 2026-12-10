@@ -4,6 +4,7 @@ import life from "../life/index.html";
 import lenia from "../life/lenia.html";
 import { parseEvals, metricNames } from "./evals";
 import { readdir } from "node:fs/promises";
+import { openConference, stageOf } from "../conference";
 
 const root = new URL("..", import.meta.url).pathname;
 const list = async (p: string) =>
@@ -35,6 +36,7 @@ async function status() {
     current: raw ? JSON.parse(raw) : null,
     bootstrapQueue: (await list("queue")).filter((f) => f.endsWith(".md")).sort(),
     departments,
+    conference: ((o) => (o ? { dir: o.split("/").pop(), stage: stageOf(o) } : null))(openConference(root + "conferences")),
     recent,
   };
 }
