@@ -325,6 +325,7 @@ const blocked: string[] = [];
 const started_: string[] = [];
 for (const { dir, file } of tasks) {
   const task = `${dir}/${file}`;
+  if (!(await Bun.file(task).exists())) continue; // moved to done by a merge this iteration
   const state = await readState();
   if (state.slots.some((s) => s.task === task)) continue;
   if (await Bun.file(STOP).exists()) break; // budget spent while reaping
