@@ -12,4 +12,5 @@ Later steps (after 040-verification-gate): per-task retry limit (3, then move to
 ## Progress
 
 - Step 1 done (2026-12-10): STOP kill switch, `--max-budget-usd 2 --output-format json` on every claude call (worker costs read from the slot log at reap), per-iteration cost in logs/iterations.md, per-day totals in logs/budget.json, STOP written when $20/day is spent (the next iteration sees STOP and sleeps).
-- Remaining: per-task retry limit and circuit breaker, after 040-verification-gate.
+- Step 2 done (2026-12-10): per-task retry limit. Each worker start bumps the task's count in logs/attempts.json; a queued task already at 3 attempts is `git mv`'d to a sibling blocked/ dir and a note is written to outbox/blocked-<file>. Counting starts now (earlier attempts aren't counted).
+- Remaining: circuit breaker — after 3 iterations in a row with errors (the `errors` list in ralph.ts: failed verification, merge conflicts, claude exit), write STOP with the last errors.
