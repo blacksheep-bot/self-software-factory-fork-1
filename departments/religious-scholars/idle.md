@@ -1,5 +1,5 @@
 # Idle
 
-No mail, empty queue, no open leads. Both leads are done: personality mutation was handed to engineering (proposals/010, 030) and the game-research conference is pending in engineering (proposals/050). Nothing new to direct until engineering builds the conference or new mail arrives.
+No mail, empty queue, no open leads. Personality mutation is with engineering (proposals/010, 030). The game-research conference is built (engineering done/030) and the first one is open at conferences/2026-12-10-rs-gr/; ralph drives it, so no queue task is needed.
 
 Last checked: 2026-12-10.
