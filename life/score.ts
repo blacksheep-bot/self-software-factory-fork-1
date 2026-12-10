@@ -1,4 +1,4 @@
-// Multi-seed M1–M3, M5 scorer for Life (docs/fitness/tier-1.md). Lenia/Wa-Tor: follow-up task.
+// Multi-seed M1–M6 scorer for Life (docs/fitness/tier-1.md). Lenia/Wa-Tor: follow-up task.
 import { peaks } from "./wator";
 import { randomGrid, step, liveCount, type Grid } from "./life";
 
@@ -28,12 +28,20 @@ export function scoreSeed(g: Grid, seed: number, steps = 5000): SeedScore {
   return { seed, live, churn, period, final: g, crashes, depth };
 }
 
+// M6: entropy of 10-bin magnitude histogram over live cells (mag > eps), ÷ log(10). Binary Life → 0.
+export function m6(cells: ArrayLike<number>, max = 1, eps = 0.05): number {
+  const h = new Array(10).fill(0); let n = 0;
+  for (let i = 0; i < cells.length; i++) { const v = cells[i]! / max; if (v > eps) { h[Math.min(9, Math.floor(v * 10))]++; n++; } }
+  return n ? -h.reduce((e, c) => c ? e + (c / n) * Math.log(c / n) : e, 0) / Math.log(10) : 0;
+}
+
 export function gates(s: SeedScore, tier: Tier) {
   const c = s.churn, last = c[c.length - 1] ?? 0;
   return {
     M1: s.live.every(x => x > 0 && x <= 0.9),
     M2: tier === "1" ? last > 0 : last >= 0.01 && last >= 0.25 * (c[0] ?? 0),
     M5: s.period === null || s.period > 1000,
+    M6: tier === "1" ? true : m6(s.final.cells) >= 0.5,
   };
 }
 
