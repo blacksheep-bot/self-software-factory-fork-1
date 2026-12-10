@@ -26,7 +26,7 @@ if (await Bun.file(STOP).exists()) {
 // can be recorded. logs/budget.json keeps a per-day total (UTC dates). When the
 // daily budget is spent, STOP is written with the reason.
 const MAX_CALL_USD = 2;
-const DAILY_BUDGET_USD = 20;
+const DAILY_BUDGET_USD = 200;
 const CLAUDE_FLAGS = ["--max-budget-usd", String(MAX_CALL_USD), "--output-format", "json"];
 const BUDGET = "logs/budget.json";
 const costs: number[] = [];
