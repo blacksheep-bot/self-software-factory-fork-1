@@ -6,9 +6,32 @@ const SLEEP_MINUTES = 5;
 
 // Push main to origin after merging/committing. A failed push (e.g. remote
 // ahead, no network) is logged and the loop carries on.
-async function push() {
+async function push(): Promise<string> {
   const r = await $`git push origin main`.nothrow();
-  if (r.exitCode !== 0) console.log(`git push failed (exit ${r.exitCode}); continuing.`);
+  if (r.exitCode !== 0) {
+    console.log(`git push failed (exit ${r.exitCode}); continuing.`);
+    return `push failed (exit ${r.exitCode})`;
+  }
+  return "pushed";
+}
+
+// Iteration log: one entry per iteration in logs/iterations.md. The entry is
+// written before the iteration's commit so it lands in that commit; the push
+// result is appended afterwards and gets committed by the next iteration.
+const LOG = "logs/iterations.md";
+const started = new Date().toISOString();
+const errors: string[] = [];
+async function appendLog(text: string) {
+  await $`mkdir -p logs`;
+  const f = Bun.file(LOG);
+  const prev = (await f.exists()) ? await f.text() : "# Iteration log\n";
+  await Bun.write(LOG, prev + text);
+}
+async function logEntry(who: string, tasks: string) {
+  await appendLog(`\n## ${started}\n- Ran: ${who}\n- Tasks: ${tasks}\n- Errors: ${errors.length ? errors.join("; ") : "none"}\n`);
+}
+async function logPush(result: string) {
+  await appendLog(`- Push: ${result}\n`);
 }
 
 // Step 1: file new human messages from inbox/ into a department head's mailbox.
@@ -50,14 +73,16 @@ Do this, then stop:
 - If you want another department to do work, write a proposal to proposals/<NNN>-${d}-to-<dept>-<name>.md. Don't write to other departments' queues.
 - You may update the goal in head.md only if a human message asks for it.
 - Commit your changes.`;
-  await $`claude -p ${headPrompt} --dangerously-skip-permissions`;
+  const hr = await $`claude -p ${headPrompt} --dangerously-skip-permissions`.nothrow();
+  if (hr.exitCode !== 0) errors.push(`claude exited ${hr.exitCode}`);
   await Bun.write(lastRun, String(Date.now()));
+  await logEntry(`head of ${d}`, `mail: ${mail.join(", ") || "none"}; queue: ${queued.join(", ") || "empty"}`);
   const st = await $`git status --porcelain`.text();
   if (st.trim()) {
     await $`git add -A`;
     await $`git commit -m ${`ralph: head of ${d}`}`;
   }
-  await push();
+  await logPush(await push());
   process.exit(0);
 }
 
@@ -76,6 +101,7 @@ tasks.sort((a, b) => a.file.localeCompare(b.file) || a.dir.localeCompare(b.dir))
 
 if (tasks.length === 0) {
   console.log(`Queue empty. Sleeping ${SLEEP_MINUTES} minutes.`);
+  await logEntry("none", "queue empty; slept");
   await Bun.sleep(SLEEP_MINUTES * 60_000);
   process.exit(0);
 }
@@ -110,7 +136,10 @@ Rules:
 - When this task is complete, move ${task} to ${doneDir}/. If it needs more steps, leave it in place and update it.
 - Commit your changes.`;
 
-await $`claude -p ${prompt} --dangerously-skip-permissions`;
+const wr = await $`claude -p ${prompt} --dangerously-skip-permissions`.nothrow();
+if (wr.exitCode !== 0) errors.push(`claude exited ${wr.exitCode}`);
+const finished = !(await Bun.file(task).exists());
+await logEntry("worker", `${task} (${finished ? "moved to done" : "still queued"})`);
 
 // Commit anything the agent left uncommitted.
 const status = await $`git status --porcelain`.text();
@@ -118,4 +147,4 @@ if (status.trim()) {
   await $`git add -A`;
   await $`git commit -m ${`ralph: ${task}`}`;
 }
-await push();
+await logPush(await push());

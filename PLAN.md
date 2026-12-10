@@ -27,6 +27,8 @@ There is a ralph loop.
 
 ### How the loop works
 
+Each iteration appends an entry to `logs/iterations.md` (timestamp, who ran, tasks, errors, push result), committed with the iteration's changes.
+
 The iteration starts: do I have something to do?
 
 - No: sleep for N minutes.
