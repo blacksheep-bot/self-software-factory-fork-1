@@ -5,6 +5,53 @@ import { claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, releaseSlo
 
 const SLEEP_MINUTES = 5;
 
+// Kill switch: a STOP file at the repo root halts the factory. Checked first.
+const STOP = "STOP";
+if (await Bun.file(STOP).exists()) {
+  console.log(`STOP present: ${(await Bun.file(STOP).text()).trim()}. Sleeping ${SLEEP_MINUTES} minutes.`);
+  await Bun.sleep(SLEEP_MINUTES * 60_000);
+  process.exit(0);
+}
+
+// Budget: every claude -p call gets a per-call cap and JSON output so its cost
+// can be recorded. logs/budget.json keeps a per-day total (UTC dates). When the
+// daily budget is spent, STOP is written with the reason.
+const MAX_CALL_USD = 2;
+const DAILY_BUDGET_USD = 20;
+const CLAUDE_FLAGS = ["--max-budget-usd", String(MAX_CALL_USD), "--output-format", "json"];
+const BUDGET = "logs/budget.json";
+const costs: number[] = [];
+function parseCost(out: string): { cost: number; result: string } {
+  // The JSON result is the last line of output; be lenient if it's missing.
+  for (const line of out.trim().split("\n").reverse()) {
+    try {
+      const j = JSON.parse(line);
+      if (j && typeof j === "object" && "total_cost_usd" in j) return { cost: Number(j.total_cost_usd) || 0, result: String(j.result ?? "") };
+    } catch {}
+  }
+  return { cost: 0, result: out };
+}
+async function recordCost(usd: number) {
+  costs.push(usd);
+  await $`mkdir -p logs`;
+  const f = Bun.file(BUDGET);
+  const b: Record<string, number> = (await f.exists()) ? await f.json().catch(() => ({})) : {};
+  const day = new Date().toISOString().slice(0, 10);
+  b[day] = Math.round(((b[day] ?? 0) + usd) * 10000) / 10000;
+  await Bun.write(BUDGET, JSON.stringify(b, null, 2) + "\n");
+  if (b[day] >= DAILY_BUDGET_USD && !(await Bun.file(STOP).exists())) {
+    const reason = `Daily budget $${DAILY_BUDGET_USD} spent on ${day} ($${b[day].toFixed(2)}). Delete STOP to resume.`;
+    await Bun.write(STOP, reason + "\n");
+    console.log(reason);
+  }
+}
+async function claudeP(prompt: string, ...extra: string[]) {
+  const r = await $`claude -p ${prompt} ${extra} ${CLAUDE_FLAGS}`.nothrow();
+  const { cost, result } = parseCost(r.stdout.toString());
+  await recordCost(cost);
+  return { exitCode: r.exitCode, result };
+}
+
 // Push main to origin after merging/committing. A failed push (e.g. remote
 // ahead, no network) is logged and the loop carries on.
 async function push(): Promise<string> {
@@ -29,7 +76,8 @@ async function appendLog(text: string) {
   await Bun.write(LOG, prev + text);
 }
 async function logEntry(who: string, tasks: string) {
-  await appendLog(`\n## ${started}\n- Ran: ${who}\n- Tasks: ${tasks}\n- Errors: ${errors.length ? errors.join("; ") : "none"}\n`);
+  const cost = costs.reduce((a, b) => a + b, 0);
+  await appendLog(`\n## ${started}\n- Ran: ${who}\n- Tasks: ${tasks}\n- Cost: $${cost.toFixed(4)}\n- Errors: ${errors.length ? errors.join("; ") : "none"}\n`);
 }
 async function logPush(result: string) {
   await appendLog(`- Push: ${result}\n`);
@@ -52,7 +100,7 @@ Reply with only the department name.
 
 Message (${msg}):
 ${text}`;
-  const out = (await $`claude -p ${routePrompt}`.text()).trim().toLowerCase();
+  const out = (await claudeP(routePrompt)).result.trim().toLowerCase();
   const dept = departments.find((d) => out.includes(d)) ?? "factory-research";
   await $`mkdir -p departments/${dept}/mailbox && git mv -f inbox/${msg} departments/${dept}/mailbox/${msg} 2>/dev/null || mv inbox/${msg} departments/${dept}/mailbox/${msg}`.nothrow();
   console.log(`Filed inbox/${msg} -> ${dept}`);
@@ -71,7 +119,7 @@ For each proposal, decide:
 - Accept: git mv it to departments/<target>/queue/<NNN>-<name>.md, numbered so it sorts sensibly after that queue's existing tasks.
 - Reject: git rm it, and write departments/<from>/mailbox/overseer-<name>.md giving the reason.
 Accept work that serves the project's direction and isn't already queued or done. Decide every proposal, then stop. Don't do the work itself.`;
-  const or = await $`claude -p ${op} --dangerously-skip-permissions`.nothrow();
+  const or = await claudeP(op, "--dangerously-skip-permissions");
   if (or.exitCode !== 0) errors.push(`overseer: claude exited ${or.exitCode}`);
   await setStatus(null);
   await logEntry("overseer", `proposals: ${proposals.join(", ")}`);
@@ -107,7 +155,7 @@ Do this, then stop:
 - You may update the goal in head.md only if a human message asks for it.
 - Commit your changes.`;
   await setStatus({ department: d, task: "head review", role: "head" });
-  const hr = await $`claude -p ${headPrompt} --dangerously-skip-permissions`.nothrow();
+  const hr = await claudeP(headPrompt, "--dangerously-skip-permissions");
   if (hr.exitCode !== 0) errors.push(`claude exited ${hr.exitCode}`);
   await setStatus(null);
   await Bun.write(lastRun, String(Date.now()));
@@ -176,6 +224,9 @@ const commitIn = async (cwd: string, msg: string) => {
 const reaped: string[] = [];
 for (const s of running(await readState())) {
   if (isAlive(s.pid)) continue;
+  // The worker's JSON result (with total_cost_usd) ends its slot log.
+  const slotLog = Bun.file(`${process.cwd()}/logs/slots/slot-${s.id}.log`);
+  if (await slotLog.exists()) await recordCost(parseCost(await slotLog.text()).cost);
   await commitIn(s.worktree, `ralph: ${s.task}`);
   const base = (await $`git merge-base main HEAD`.cwd(s.worktree).text()).trim();
   await $`git rm -q --ignore-unmatch .verify-failed && rm -f .verify-failed`.cwd(s.worktree).quiet().nothrow();
@@ -267,13 +318,14 @@ for (const { dir, file } of tasks) {
   const task = `${dir}/${file}`;
   const state = await readState();
   if (state.slots.some((s) => s.task === task)) continue;
+  if (await Bun.file(STOP).exists()) break; // budget spent while reaping
   if (freeSlotId(state) === null) break;
   const slot = await claimSlot(task);
   if (!slot) continue;
   const prompt = await workerPrompt(dir, file);
   await $`mkdir -p logs/slots`;
   const out = Bun.file(`${process.cwd()}/logs/slots/slot-${slot.id}.log`);
-  const proc = Bun.spawn(["claude", "-p", prompt, "--dangerously-skip-permissions"], {
+  const proc = Bun.spawn(["claude", "-p", prompt, "--dangerously-skip-permissions", ...CLAUDE_FLAGS], {
     cwd: slot.worktree, stdin: "ignore", stdout: out, stderr: out,
   });
   proc.unref();
