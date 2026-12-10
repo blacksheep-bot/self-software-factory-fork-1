@@ -57,6 +57,31 @@ ${text}`;
   console.log(`Filed inbox/${msg} -> ${dept}`);
 }
 
+// Step 1b: the overseer decides each proposal in proposals/: accept (move into
+// the target department's queue) or reject (mail the proposing head).
+const proposals = (await readdir("proposals").catch(() => [] as string[])).filter((f) => f.endsWith(".md")).sort();
+if (proposals.length) {
+  console.log(`Overseer runs (proposals: ${proposals.length})`);
+  await setStatus({ department: "overseer", task: proposals.join(", "), role: "overseer" });
+  const op = `You are the overseer of a self-building software factory. Read PLAN.md for the design.
+Proposals waiting in proposals/: ${proposals.join(", ")}.
+Proposals are named <NNN>-<from>-to-<target>-<name>.md. Departments: ${departments.join(", ")}.
+For each proposal, decide:
+- Accept: git mv it to departments/<target>/queue/<NNN>-<name>.md, numbered so it sorts sensibly after that queue's existing tasks.
+- Reject: git rm it, and write departments/<from>/mailbox/overseer-<name>.md giving the reason.
+Accept work that serves the project's direction and isn't already queued or done. Decide every proposal, then stop. Don't do the work itself.`;
+  const or = await $`claude -p ${op} --dangerously-skip-permissions`.nothrow();
+  if (or.exitCode !== 0) errors.push(`overseer: claude exited ${or.exitCode}`);
+  await setStatus(null);
+  await logEntry("overseer", `proposals: ${proposals.join(", ")}`);
+  if ((await $`git status --porcelain`.text()).trim()) {
+    await $`git add -A`;
+    await $`git commit -m ${"ralph: overseer decides proposals"}`;
+  }
+  await logPush(await push());
+  process.exit(0);
+}
+
 // Step 2: a department head with mail, or with an empty queue, runs this
 // iteration instead of a worker. One head per iteration.
 const notDot = (f: string) => !f.startsWith(".");
