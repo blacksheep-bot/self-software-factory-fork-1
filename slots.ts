@@ -53,7 +53,11 @@ export async function claimSlot(task: string, file = STATE_FILE): Promise<Slot |
   if (id === null) return null;
   const branch = branchFor(id, task);
   const worktree = `worktrees/slot-${id}`;
-  await $`git worktree add -B ${branch} ${worktree} HEAD`.quiet();
+  // Reuse an existing branch (e.g. one requeued after a conflict) so its work
+  // isn't lost; otherwise branch from HEAD.
+  const exists = (await $`git rev-parse --verify --quiet refs/heads/${branch}`.quiet().nothrow()).exitCode === 0;
+  if (exists) await $`git worktree add ${worktree} ${branch}`.quiet();
+  else await $`git worktree add -b ${branch} ${worktree} HEAD`.quiet();
   const slot: Slot = { id, task, branch, worktree, status: "running", started: new Date().toISOString() };
   state.slots.push(slot);
   await writeState(state, file);
