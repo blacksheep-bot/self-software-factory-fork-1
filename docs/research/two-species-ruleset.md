@@ -62,3 +62,20 @@ Run 5 seeds, 5,000 ticks each, record counts every tick.
 ## Fallback
 
 If tuning in the safe ranges can't pass acceptance, switch to lattice Lotka-Volterra (candidate 2 in the source doc). Accept local waves instead of a global cycle.
+
+## Results
+
+Measured 2026-12-10 with `life/wator.ts`, default parameters, 200×200, seeds 1–5, 5,000 ticks each. Peak = local max over ±20 ticks followed by a ≥30% drop.
+
+| Seed | Fish / sharks at 5,000 | Shark peaks | With fish peak ≤80 ticks before | Median period | Median lag | ms/tick |
+|---|---|---|---|---|---|---|
+| 1 | 15171 / 4677 | 69 | 28 | 70 | 31 | 1.8 |
+| 2 | 14456 / 4980 | 52 | 12 | 75 | 30 | 1.7 |
+| 3 | 15053 / 3714 | 74 | 23 | 70 | 30 | 1.7 |
+| 4 | 16255 / 3963 | 70 | 26 | 70 | 30 | 1.7 |
+| 5 | 16561 / 3972 | 71 | 21 | 70 | 33 | 1.7 |
+
+- **Acceptance: pass.** No extinctions in any seed. Every seed has ≥12 matched shark peaks. Cost about 1.7 ms/tick.
+- **Period** about 70 ticks, shorter than the predicted 100–200. **Phase lag** about 30 ticks, fish first, matching the prediction.
+- **Amplitude** is larger than predicted: fish swing from under 0.3% to ~99% of cells, sharks from near zero to ~35%. The near-zero troughs mean extinction risk is real on smaller grids.
+- Many shark peaks have no matched fish peak: after the first cycles the swings become smaller and noisier, so not every bump gets a clear fish peak.
