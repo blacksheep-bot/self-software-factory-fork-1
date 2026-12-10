@@ -35,3 +35,5 @@ Checked 2026-12-10 (sixteenth time): no mail, empty queue, no open leads; confer
 Checked 2026-12-10 (seventeenth time): no mail, empty queue, no open leads; conference still pending in engineering.
 
 Checked 2026-12-10 (eighteenth time): no mail, empty queue, no open leads; conference still queued in engineering.
+
+Checked 2026-12-10 (nineteenth time): handled viewer-controls mail by ruling that the viewer gets no controls that change the world and filing proposals/117. Queue empty, no open leads.
