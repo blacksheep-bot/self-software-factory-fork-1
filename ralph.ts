@@ -6,7 +6,7 @@ import { TUNER_GAP, tunerDue } from "./tasklog";
 import { prioritise, RESEARCH_DEPTS, type DeptQueue } from "./prioritise";
 import { MAX_SLOTS as DEFAULT_MAX_SLOTS, claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, releaseSlot, running, setPid, waitingMerge } from "./slots";
 import { pickDept, pendingMail } from "./route";
-import { idleRatio } from "./idle";
+import { idleRatio, headToWake } from "./idle";
 
 const SLEEP_MINUTES = 5;
 // Performance tuners edit tuning.json (see PLAN.md "Performance tuners").
@@ -186,11 +186,16 @@ Accept work that serves the project's direction and isn't already queued or done
 // Step 2: a department head with mail, or with an empty queue, runs this
 // iteration instead of a worker. One head per iteration.
 const notDot = (f: string) => !f.startsWith(".");
+// Above 40% idle ratio, wake the head with the largest goal gap, overriding recentlyIdle.
+const wake = headToWake(idleRatio((await Bun.file(LOG).exists()) ? await Bun.file(LOG).text() : ""), await Promise.all(departments.map(async (name) => {
+  const lr = Bun.file(`departments/${name}/.head-last-run`);
+  return { name, queued: (await readdir(`departments/${name}/queue`).catch(() => [] as string[])).filter((f) => f.endsWith(".md")).length, lastRun: (await lr.exists()) ? Number(await lr.text()) : null };
+})));
 for (const d of departments) {
   const mail = (await readdir(`departments/${d}/mailbox`).catch(() => [] as string[])).filter((f) => notDot(f) && f !== "read");
   const queued = (await readdir(`departments/${d}/queue`).catch(() => [] as string[])).filter((f) => f.endsWith(".md"));
   const lastRun = Bun.file(`departments/${d}/.head-last-run`);
-  const recentlyIdle = queued.length === 0 && mail.length === 0 && (await lastRun.exists()) &&
+  const recentlyIdle = d !== wake && queued.length === 0 && mail.length === 0 && (await lastRun.exists()) &&
     Date.now() - Number(await lastRun.text()) < 60 * 60_000;
   // Research heads also run when an open lead's doc (its "doc: <path>" line) exists.
   let leadReady = false;
