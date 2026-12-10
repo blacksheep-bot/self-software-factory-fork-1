@@ -8,7 +8,7 @@ import { MAX_SLOTS as DEFAULT_MAX_SLOTS, claimSlot, freeSlotId, isAlive, markWai
 import { pickDept, pendingMail } from "./route";
 import { idleRatio, headToWake } from "./idle";
 import { makeLock } from "./lock";
-import { OUTCOMES_LOG, testsAdded } from "./outcomes";
+import { OUTCOMES_LOG, testsAdded, requeueEntry, requeueCommit, type RequeueReason } from "./outcomes";
 
 const SLEEP_MINUTES = 5;
 // Performance tuners edit tuning.json (see PLAN.md "Performance tuners").
@@ -364,6 +364,7 @@ const noteOnTask = async (task: string, note: string) => {
   await Bun.write(task, `${prev.trimEnd()}\n\n${note}\n`);
 };
 for (const s of waitingMerge(await readState())) {
+  let reason: RequeueReason = "conflict";
   if ((await $`git status --porcelain`.text()).trim()) {
     await $`git add -A`;
     await $`git commit -m ${"ralph: pre-merge"}`.nothrow();
@@ -371,7 +372,8 @@ for (const s of waitingMerge(await readState())) {
   const failed = await Bun.file(`${s.worktree}/.verify-failed`).exists();
   if (failed) {
     await noteOnTask(s.task, `## Not merged: verification failed (${started})\n\nResume branch \`${s.branch}\` (see .verify-failed and the notes on this task there), fix it, then finish the task.`);
-    merged.push(`${s.branch} (verification failed; requeued)`);
+    reason = "verification failed";
+    merged.push(requeueEntry(s.branch, reason));
   } else {
     const r = await $`git merge --no-ff --no-edit ${s.branch}`.quiet().nothrow();
     // Self-repair: a merge must not leave main with a ralph.ts that fails
@@ -386,7 +388,8 @@ for (const s of waitingMerge(await readState())) {
       const why = ralphOk ? `personality check failed: ${persona!.stderr.toString().trim()}` : "ralph.ts failed bun check";
       errors.push(`merged ${why}: ${s.branch} merge undone`);
       await noteOnTask(s.task, `## Not merged: ${why} (${started})\n\nResume branch \`${s.branch}\`, make \`bun check ralph.ts\` and \`bun personality.ts main\` pass on main+branch, then finish the task.`);
-      merged.push(`${s.branch} (${ralphOk ? "personality" : "ralph.ts"} check failed; requeued)`);
+      reason = ralphOk ? "personality check failed" : "ralph.ts check failed";
+      merged.push(requeueEntry(s.branch, reason));
     } else if (r.exitCode === 0) {
       merged.push(`${s.branch} (merged)`);
       // Outcome log: verification passed (incl. bun test) to get here.
@@ -401,12 +404,12 @@ for (const s of waitingMerge(await readState())) {
       await $`git merge --abort`.quiet().nothrow();
       errors.push(`merge conflict: ${s.branch}`);
       await noteOnTask(s.task, `## Merge conflict (${started})\n\nBranch \`${s.branch}\` conflicts with main. Resume it: \`git merge main\` in that branch, resolve the conflicts, then finish the task.`);
-      merged.push(`${s.branch} (conflict; requeued)`);
+      merged.push(requeueEntry(s.branch, reason));
     }
   }
   await releaseSlot(s.id);
   await $`git add -A`;
-  await $`git commit -m ${`ralph: requeue ${s.task} (${s.branch} not merged)`}`.nothrow();
+  await $`git commit -m ${requeueCommit(s.task, s.branch, reason)}`.nothrow();
 }
 if (merged.length) await logPush(await push());
 
