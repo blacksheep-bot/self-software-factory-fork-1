@@ -83,3 +83,18 @@ test("gen and live counters update each tick; text after 3 steps", async () => {
   expect(els.step.textContent).toBe("3");
   expect(els.live.textContent).toMatch(/^\d+$/);
 });
+
+test("wator frontend draws fish blue and sharks red with counts", async () => {
+  const out = await Bun.build({ entrypoints: [import.meta.dir + "/wator-frontend.ts"], target: "browser" });
+  const code = await out.outputs[0]!.text();
+  const fills: Record<string, number> = {};
+  const ctx: any = { fillStyle: "", fillRect: () => { fills[ctx.fillStyle] = (fills[ctx.fillStyle] ?? 0) + 1; } };
+  const els: Record<string, any> = {};
+  const document = { getElementById: (id: string) => (els[id] ??= { textContent: "", getContext: () => ctx }) };
+  new Function("document", "setInterval", code)(document, () => 0);
+  const fish = Number(els.fish.textContent), sharks = Number(els.sharks.textContent);
+  expect(fish).toBeGreaterThan(0);
+  expect(sharks).toBeGreaterThan(0);
+  expect(fills["#3080ff"]).toBe(fish);
+  expect(fills["#ff3030"]).toBe(sharks);
+});
