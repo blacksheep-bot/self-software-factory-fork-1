@@ -189,6 +189,7 @@ for (const s of running(await readState())) {
     await commitIn(s.worktree, `ralph: verification failed for ${s.task}`);
     errors.push(`slot ${s.id}: verification failed for ${s.task}`);
   }
+  else await commitIn(s.worktree, `ralph: clear stale verification failure for ${s.task}`);
   await markWaitingMerge(s.id);
   reaped.push(`slot ${s.id} ${s.task} (${failure ? "verification failed" : "ok"})`);
   console.log(`Slot ${s.id} finished ${s.task}${failure ? " (verification failed)" : ""}; waiting to merge.`);
