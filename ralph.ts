@@ -232,7 +232,7 @@ for (const { dir, file } of tasks) {
   const prompt = await workerPrompt(dir, file);
   await $`mkdir -p logs/slots`;
   const out = Bun.file(`logs/slots/slot-${slot.id}.log`);
-  const proc = Bun.spawn(["setsid", "claude", "-p", prompt, "--dangerously-skip-permissions"], {
+  const proc = Bun.spawn(["claude", "-p", prompt, "--dangerously-skip-permissions"], {
     cwd: slot.worktree, stdin: "ignore", stdout: out, stderr: out,
   });
   proc.unref();
