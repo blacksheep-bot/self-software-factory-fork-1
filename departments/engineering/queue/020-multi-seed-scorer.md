@@ -14,3 +14,8 @@ Today `life/eval.ts` only detects extinction. It can't see stagnation or takeove
 
 - One command prints per-seed and aggregate M1–M6 for a given tier.
 - A blinker-only Life field fails M2, and a calm Wa-Tor equilibrium is flagged.
+
+## Progress
+
+- Step 1 (ada): `bun life/score.ts <tier> [seeds] [size]` prints per-seed and aggregate M1, M2, M3, M5 for Life. Test: blinker fails M2 at tier 1.5. 
+- Left: M4 (reuse `wator.ts` `peaks()`), M6, then Lenia and Wa-Tor adapters (calm Wa-Tor equilibrium must be flagged).
