@@ -9,3 +9,7 @@ From docs/research/self-modification-recovery.md (factory-research 030). Do step
 ## Merge conflict (2026-12-10T04:40:03.702Z)
 
 Branch `slot/3/060-ralph-self-check` conflicts with main. Resume it: `git merge main` in that branch, resolve the conflicts, then finish the task.
+
+## Merge conflict (2026-12-10T04:41:07.966Z)
+
+Branch `slot/2/060-ralph-self-check` conflicts with main. Resume it: `git merge main` in that branch, resolve the conflicts, then finish the task.
