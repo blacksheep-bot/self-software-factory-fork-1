@@ -1,8 +1,9 @@
 import { intervalMs } from "./speed";
+import { settleDetector } from "./settle";
 import { randomGrid, step, liveCount, type Grid } from "./life";
 
 const W = 96, H = 64, SCALE = 8;
-const seed = Math.floor(Math.random() * 2 ** 31);
+let seed = Math.floor(Math.random() * 2 ** 31);
 const canvas = document.getElementById("c") as HTMLCanvasElement;
 canvas.width = W * SCALE; canvas.height = H * SCALE;
 const ctx = canvas.getContext("2d")!;
@@ -21,7 +22,17 @@ function draw() {
 }
 draw();
 let paused = false;
-const advance = () => { g = step(g); n++; draw(); };
+let settled = settleDetector(), reseeding = false;
+const reseed = () => {
+  seed = Math.floor(Math.random() * 2 ** 31); $("seed").textContent = String(seed);
+  g = randomGrid(W, H, seed); n = 0; settled = settleDetector(); reseeding = false;
+  $("banner").hidden = true; draw();
+};
+const advance = () => {
+  if (reseeding) return;
+  g = step(g); n++; draw();
+  if (settled(g)) { reseeding = true; $("banner").hidden = false; setTimeout(reseed, 2000); }
+};
 const pauseBtn = $("pause") as HTMLButtonElement;
 pauseBtn.onclick = () => { paused = !paused; pauseBtn.textContent = paused ? "resume" : "pause"; };
 ($("stepbtn") as HTMLButtonElement).onclick = () => advance();
