@@ -8,3 +8,4 @@ Leave this task in queue/ until the plan is fully implemented. When the queue ho
 
 - Pass 1 (2026-12-10): plan broken into queue/010–090. Next review when the queue holds only this task: performance tuners, research department leads flow, and remaining gaps.
 - Pass 2 (2026-12-10): 090 and engineering/080 in flight on other slots; added queue/100-research-leads and 110-performance-tuners.
+- Pass 3 (2026-12-10): queue still holds 091, 092, 100, 110; no new tasks added. Review again once they drain.
