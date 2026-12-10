@@ -16,6 +16,15 @@ One human watching the simulation. They don't control it.
 
 > "I don't want to like kind of be able to control the game. It should always be random whether one or the other happens"
 
+Allowed (playback only; never change world state):
+
+- pause/play and single-step
+- speed (tick rate only; same world history at any speed)
+- zoom/pan
+- diagnostic overlays, such as population graphs
+
+Not allowed: click-to-toggle cells, picking seed patterns, painting the grid, manual reseeding. Seeds come from the simulation (random, or logged for replay).
+
 ## Core idea
 
 ### Start from Conway's Game of Life
