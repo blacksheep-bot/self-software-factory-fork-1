@@ -2,7 +2,7 @@
 // If `ral` stops (e.g. a bad edit here), run: git checkout ralph-good -- ralph.ts && ./ral
 import { $ } from "bun";
 import { appendFile, readdir } from "node:fs/promises";
-import { TUNER_GAP, tunerDue } from "./tasklog";
+import { TUNER_GAP, tunerDue, tuneDue } from "./tasklog";
 import { prioritise, RESEARCH_DEPTS, type DeptQueue } from "./prioritise";
 import { MAX_SLOTS as DEFAULT_MAX_SLOTS, claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, releaseSlot, running, setPid, waitingMerge } from "./slots";
 import { pickDept, pendingMail } from "./route";
@@ -306,7 +306,7 @@ const commitIn = async (cwd: string, msg: string) => {
 
 // Per-task log: one JSON line per reaped slot. Tuners are gated on it.
 const TASKS_LOG = "logs/tasks.jsonl";
-const taskLog: { task: string }[] = (await Bun.file(TASKS_LOG).exists())
+const taskLog: { task: string; agent?: string }[] = (await Bun.file(TASKS_LOG).exists())
   ? (await Bun.file(TASKS_LOG).text()).split("\n").filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } })
   : [];
 
@@ -334,7 +334,19 @@ for (const s of running(await readState())) {
   }
   else await commitIn(s.worktree, `ralph: clear stale verification failure for ${s.task}`);
   await markWaitingMerge(s.id);
-  await appendFile(TASKS_LOG, JSON.stringify({ time: new Date().toISOString(), task: s.task, cost: slotCost, outcome: failure ? "verification failed" : "ok" }) + "\n").catch(() => {});
+  const dept = s.task.match(/^departments\/([^/]+)\//)?.[1];
+  const agent = await pickAgent(await Bun.file(s.task).text().catch(() => ""), dept);
+  const entry = { time: new Date().toISOString(), task: s.task, agent, cost: slotCost, outcome: failure ? "verification failed" : "ok" };
+  taskLog.push(entry);
+  await appendFile(TASKS_LOG, JSON.stringify(entry) + "\n").catch(() => {});
+  // Tune trigger: after TUNE_K tasks, queue a tuner task for the agent (one pending max).
+  if (agent && dept && !s.task.includes("-tune-") && tuneDue(taskLog, agent)) {
+    const tf = `departments/${dept}/queue/050-tune-${agent}.md`;
+    if (!(await Bun.file(tf).exists())) {
+      await Bun.write(tf, `# Tune ${agent}\n\nagent: ${dept}-performance-tuner\n\nReview ${agent}'s last tasks (logs/tasks.jsonl) and apply at most one slot change to agents/${agent}.md per docs/research/personality-mutation.md, with a history entry in agents/${agent}.history.md. No change is a valid outcome; still add a history entry.\n`);
+      await $`git add ${tf} && git commit -q -m ${`ralph: queue tune task for ${agent}`} -- ${tf}`.quiet().nothrow();
+    }
+  }
   reaped.push(`slot ${s.id} ${s.task} (${failure ? "verification failed" : "ok"})`);
   console.log(`Slot ${s.id} finished ${s.task}${failure ? " (verification failed)" : ""}; waiting to merge.`);
 }
@@ -396,13 +408,13 @@ if (merged.length) await logPush(await push());
 // agent with "agent: <name>"; else the department's first listed agent.
 const PERSONALITY_SLOTS = TUNING.personalitySlots ?? 5;
 const PERSONALITY_CHARS = TUNING.personalityChars ?? 200;
-const pickAgent = async (body: string, dept: string | undefined) => {
+async function pickAgent(body: string, dept: string | undefined) {
   const named = body.match(/^agent:\s*([\w-]+)/m)?.[1];
   if (named) return named;
   if (!dept) return undefined;
   const head = await Bun.file(`departments/${dept}/head.md`).text().catch(() => "");
   return head.split(/^## Agents\s*$/m)[1]?.match(/^- ([\w-]+)/m)?.[1];
-};
+}
 const personality = async (name: string | undefined) => {
   if (!name) return "";
   const text = await Bun.file(`agents/${name}.md`).text().catch(() => "");

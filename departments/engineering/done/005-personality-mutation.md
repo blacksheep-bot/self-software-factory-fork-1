@@ -12,4 +12,4 @@ Build: agents/<name>.md slot file (N=5, O=200), personality loaded into session 
 - Done: validator `bun personality.ts <base>` (personality.ts + test): slot count, slot length, ≤1 slot changed per agent.
 - Done: merge gate — after merging, ralph runs `bun personality.ts HEAD~1` on main; failure undoes the merge and requeues with a note.
 - Done: history entry check — slot change requires added lines in agents/<name>.history.md with tasks:/observed:/intent:/metric: fields.
-- Next: tune-task trigger after K=3 completed tasks per agent.
+- Done: tune trigger — reaped tasks log `agent`; after K=3 (tasklog.ts tuneDue) ralph queues departments/<dept>/queue/050-tune-<agent>.md (one pending max).
