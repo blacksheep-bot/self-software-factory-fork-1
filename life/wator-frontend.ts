@@ -1,7 +1,7 @@
 import { seedWorld, step, counts, FISH, SHARK } from "./wator";
 
 const W = 120, H = 120, SCALE = 5, TICK_MS = 50;
-const seed = Number(new URLSearchParams(location.search).get("seed")) || Math.floor(Math.random() * 2 ** 31);
+const seed = Number(new URLSearchParams(globalThis.location?.search ?? "").get("seed")) || Math.floor(Math.random() * 2 ** 31);
 const canvas = document.getElementById("c") as HTMLCanvasElement;
 canvas.width = W * SCALE; canvas.height = H * SCALE;
 const ctx = canvas.getContext("2d")!;
