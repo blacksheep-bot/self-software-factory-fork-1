@@ -36,6 +36,7 @@ The iteration starts: do I have something to do?
    - File it with the appropriate department head, in their mailbox.
 2. Is work waiting to be merged?
    - Merge.
+   - Push main to origin (`git push origin main`). If the push fails, log it and carry on.
    - If there are conflicts, put the work back in the queue, with the agent to resume to sort out the conflict.
 3. Are there slots free?
    - Assign work from the queue.

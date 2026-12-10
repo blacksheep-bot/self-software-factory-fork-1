@@ -4,6 +4,13 @@ import { readdir } from "node:fs/promises";
 
 const SLEEP_MINUTES = 5;
 
+// Push main to origin after merging/committing. A failed push (e.g. remote
+// ahead, no network) is logged and the loop carries on.
+async function push() {
+  const r = await $`git push origin main`.nothrow();
+  if (r.exitCode !== 0) console.log(`git push failed (exit ${r.exitCode}); continuing.`);
+}
+
 // Step 1: file new human messages from inbox/ into a department head's mailbox.
 const departments = (await readdir("departments").catch(() => [] as string[])).sort();
 const inbox = (await readdir("inbox").catch(() => [] as string[])).filter((f) => !f.startsWith(".")).sort();
@@ -50,6 +57,7 @@ Do this, then stop:
     await $`git add -A`;
     await $`git commit -m ${`ralph: head of ${d}`}`;
   }
+  await push();
   process.exit(0);
 }
 
@@ -110,3 +118,4 @@ if (status.trim()) {
   await $`git add -A`;
   await $`git commit -m ${`ralph: ${task}`}`;
 }
+await push();
