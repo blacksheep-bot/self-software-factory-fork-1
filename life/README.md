@@ -8,7 +8,11 @@ Tests: `bun test life`.
 
 ## Frontend
 
-`bun life/serve.ts` serves an animated view at http://localhost:3001 (set PORT to change), or on the dashboard at /life. Random seed shown on the page.
+Start it with one command from the repo root:
+
+    bun run life
+
+Then open **http://localhost:3001/** (Game of Life) or **http://localhost:3001/lenia** (magnitude Life). Set PORT to change the port. Random seed shown on the page. Nothing else (not the dashboard on 3000) serves this view.
 
 ## Magnitude Life (tier 1.5, Lenia)
 
