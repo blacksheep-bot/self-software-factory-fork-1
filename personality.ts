@@ -19,6 +19,11 @@ export const checkPersonality = (before: string | null, after: string, maxSlots 
   return errors;
 };
 
+// History entry (agents/<name>.history.md, added lines) must cite these fields.
+export const HISTORY_FIELDS = ["tasks", "observed", "intent", "metric"];
+export const checkHistory = (added: string) =>
+  HISTORY_FIELDS.filter((k) => !new RegExp(`^\\W*${k}:`, "im").test(added)).map((k) => `history entry missing ${k}:`);
+
 // CLI: bun personality.ts <base-ref> — checks agents/*.md changed since base.
 if (import.meta.main) {
   const base = process.argv[2] ?? "main";
@@ -27,7 +32,13 @@ if (import.meta.main) {
   for (const f of files) {
     const before = await Bun.$`git show ${base}:${f}`.quiet().text().catch(() => null);
     const after = await Bun.file(f).text().catch(() => "");
-    for (const e of checkPersonality(before, after)) { console.error(`${f}: ${e}`); bad++; }
+    const errs = checkPersonality(before, after);
+    if (before !== null && slotsOf(before).join("\n") !== slotsOf(after).join("\n")) {
+      const h = f.replace(/\.md$/, ".history.md");
+      const added = (await Bun.$`git diff ${base} -- ${h}`.quiet().text().catch(() => "")).split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).map((l) => l.slice(1)).join("\n");
+      errs.push(...checkHistory(added));
+    }
+    for (const e of errs) { console.error(`${f}: ${e}`); bad++; }
   }
   process.exit(bad ? 1 : 0);
 }
