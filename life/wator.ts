@@ -75,7 +75,7 @@ export function run(seed: number, ticks: number, size = 200, p: Params = DEFAULT
 }
 
 /** Shark peaks: local max over ±window followed by a ≥30% drop before the next rise above it. */
-export function peaks(xs: number[], window = 20): number[] {
+export function peaks(xs: number[], window = 20, drop = 0.3): number[] {
   const out: number[] = [];
   for (let i = window; i < xs.length - window; i++) {
     const v = xs[i]!; let ok = v > 0;
@@ -83,7 +83,7 @@ export function peaks(xs: number[], window = 20): number[] {
     if (!ok) continue;
     let min = v;
     for (let j = i + 1; j < xs.length && xs[j]! <= v; j++) min = Math.min(min, xs[j]!);
-    if (min <= 0.7 * v) out.push(i);
+    if (min <= (1 - drop) * v) out.push(i);
   }
   return out;
 }

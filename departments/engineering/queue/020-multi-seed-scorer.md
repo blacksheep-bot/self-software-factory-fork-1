@@ -18,4 +18,5 @@ Today `life/eval.ts` only detects extinction. It can't see stagnation or takeove
 ## Progress
 
 - Step 1 (ada): `bun life/score.ts <tier> [seeds] [size]` prints per-seed and aggregate M1, M2, M3, M5 for Life. Test: blinker fails M2 at tier 1.5. 
-- Left: M4 (reuse `wator.ts` `peaks()`), M6, then Lenia and Wa-Tor adapters (calm Wa-Tor equilibrium must be flagged).
+- Step 2 (ada): M4 added — per-seed `crashes` [100–1k, 1k–5k] and `depth`, aggregate M4 gate (tier 1.5: ≥2 late crashes on ≥3 seeds). `peaks()` got a `drop` param. Test: blinker has no crashes, fails M4 at 1.5.
+- Left: M6, then Lenia and Wa-Tor adapters (calm Wa-Tor equilibrium must be flagged).
