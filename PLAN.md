@@ -134,6 +134,8 @@ A department has a head, which:
 - Makes recommendations to the overseer about what work should be done by other departments.
 - Prioritises and assigns work within the department.
 
+Each ralph iteration runs every eligible head (mail, ready lead, or empty queue) concurrently. Only the commit to main is serialised: heads queue on a lock (lock.ts) around their commit step, so commits land one at a time.
+
 Some departments are research only.
 
 - They create research documents and follow 'leads'.

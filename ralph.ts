@@ -7,6 +7,7 @@ import { prioritise, RESEARCH_DEPTS, type DeptQueue } from "./prioritise";
 import { MAX_SLOTS as DEFAULT_MAX_SLOTS, claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, releaseSlot, running, setPid, waitingMerge } from "./slots";
 import { pickDept, pendingMail } from "./route";
 import { idleRatio, headToWake } from "./idle";
+import { makeLock } from "./lock";
 
 const SLEEP_MINUTES = 5;
 // Performance tuners edit tuning.json (see PLAN.md "Performance tuners").
@@ -184,13 +185,16 @@ Accept work that serves the project's direction and isn't already queued or done
 }
 
 // Step 2: a department head with mail, or with an empty queue, runs this
-// iteration instead of a worker. One head per iteration.
+// iteration instead of a worker. Eligible heads run concurrently; only the
+// commit/merge to main is serialised (mergeLock).
 const notDot = (f: string) => !f.startsWith(".");
 // Above 40% idle ratio, wake the head with the largest goal gap, overriding recentlyIdle.
 const wake = headToWake(idleRatio((await Bun.file(LOG).exists()) ? await Bun.file(LOG).text() : ""), await Promise.all(departments.map(async (name) => {
   const lr = Bun.file(`departments/${name}/.head-last-run`);
   return { name, queued: (await readdir(`departments/${name}/queue`).catch(() => [] as string[])).filter((f) => f.endsWith(".md")).length, lastRun: (await lr.exists()) ? Number(await lr.text()) : null };
 })));
+const mergeLock = makeLock();
+const headRuns: Promise<void>[] = [];
 for (const d of departments) {
   const mail = (await readdir(`departments/${d}/mailbox`).catch(() => [] as string[])).filter((f) => notDot(f) && f !== "read");
   const queued = (await readdir(`departments/${d}/queue`).catch(() => [] as string[])).filter((f) => f.endsWith(".md"));
@@ -225,18 +229,25 @@ Do this, then stop:
 - For each open lead whose doc exists in docs/research/, read it and set status to pursue or drop with a note. For pursue, also write a proposal to proposals/<NNN>-${d}-to-<dept>-<name>.md linking the doc.
 - You may add new open leads that serve your goal.` : ""}
 - Commit your changes.`;
+  headRuns.push((async () => {
   await setStatus({ department: d, task: "head review", role: "head" });
   const hr = await claudeP(headPrompt, "--dangerously-skip-permissions");
   if (hr.exitCode !== 0) errors.push(`claude exited ${hr.exitCode}`);
-  await setStatus(null);
   await Bun.write(lastRun, String(Date.now()));
-  await guardRalph();
-  await logEntry(`head of ${d}`, `mail: ${mail.join(", ") || "none"}; queue: ${queued.join(", ") || "empty"}`);
-  const st = await $`git status --porcelain`.text();
-  if (st.trim()) {
-    await $`git add -A`;
-    await $`git commit -m ${`ralph: head of ${d}`}`;
-  }
+  await mergeLock(async () => {
+    await guardRalph();
+    await logEntry(`head of ${d}`, `mail: ${mail.join(", ") || "none"}; queue: ${queued.join(", ") || "empty"}`);
+    const st = await $`git status --porcelain`.text();
+    if (st.trim()) {
+      await $`git add -A`;
+      await $`git commit -m ${`ralph: head of ${d}`}`.nothrow();
+    }
+  });
+  })());
+}
+if (headRuns.length) {
+  await Promise.all(headRuns);
+  await setStatus(null);
   await logPush(await push());
   await tagIfGood();
   process.exit(0);
