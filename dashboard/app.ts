@@ -21,6 +21,7 @@ async function refresh() {
       <p>Queue (${d.queue.length}):</p><ul>${d.queue.map((q: string) => `<li>${esc(q)}</li>`).join("")}</ul>
     </div>`)
     .join("");
+  $("current").innerHTML += s.conference ? `<p><b>Conference</b> ${esc(s.conference.dir)}: awaiting ${esc(s.conference.stage)}</p>` : "";
   $("bootstrap").innerHTML = s.bootstrapQueue.map((q: string) => `<li>${esc(q)}</li>`).join("") || "<li>empty</li>";
   const m: string[] = s.metrics ?? [];
   $("evals").innerHTML = s.evals?.length

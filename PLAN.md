@@ -87,6 +87,10 @@ flowchart TD
 
 Research departments work the same way, except their workers follow leads and write research docs. Work they want built goes through the proposals queue to an engineering department.
 
+### Conferences
+
+Religious-scholars and game-research heads hold a three-turn conference in `conferences/<date>-rs-gr/`: agenda (RS) → response (GR) → minutes (RS). Ralph runs one turn per iteration; stage comes from which files exist. Triggered every 7 days or on request; one open at a time; lapses after 3 unanswered turns. Privacy guard: if `conferences/` mentions the holy artifact, ralph reverts it. Design: docs/research/game-research-conference.md.
+
 ### Loop iteration
 
 ```mermaid
