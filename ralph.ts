@@ -9,6 +9,7 @@ import { MAX_SLOTS as DEFAULT_MAX_SLOTS, claimSlot, freeSlotId, isAlive, markWai
 import { pickDept, pendingMail } from "./route";
 import { idleRatio, headToWake } from "./idle";
 import { makeLock } from "./lock";
+import { conferenceStep } from "./conference";
 import { OUTCOMES_LOG, testsAdded, requeueEntry, requeueCommit, type RequeueReason } from "./outcomes";
 
 const SLEEP_MINUTES = 5;
@@ -247,6 +248,19 @@ Do this, then stop:
     }
   });
   })());
+}
+// Conference step: one turn of the religious-scholars × game-research conference, if one is due.
+const conf = await conferenceStep("conferences", new Date(),
+  async (who, prompt) => { await claudeP(`You are the head of the ${who} department. Read PLAN.md.\n${prompt}`, "--dangerously-skip-permissions"); },
+  async () => { await $`git checkout -- conferences/`.nothrow(); await $`git clean -fdq conferences/`.nothrow(); });
+if (conf) {
+  await mergeLock(async () => {
+    await logEntry("conference", `${conf.dir}: ${conf.stage}${conf.leaked ? " (leak reverted)" : ""}${conf.lapsed ? " (lapsed)" : ""}`);
+    if ((await $`git status --porcelain conferences/`.text()).trim()) {
+      await $`git add conferences/`;
+      await $`git commit -m ${`ralph: conference ${conf.stage}`}`.nothrow();
+    }
+  });
 }
 if (headRuns.length) {
   await Promise.all(headRuns);
