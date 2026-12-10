@@ -7,6 +7,7 @@ import { prioritise, RESEARCH_DEPTS, type DeptQueue } from "./prioritise";
 import { MAX_SLOTS as DEFAULT_MAX_SLOTS, claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, releaseSlot, running, setPid, waitingMerge } from "./slots";
 import { pickDept, pendingMail } from "./route";
 import { idleRatio, headToWake } from "./idle";
+import { logOutcome } from "./outcomes";
 
 const SLEEP_MINUTES = 5;
 // Performance tuners edit tuning.json (see PLAN.md "Performance tuners").
@@ -359,6 +360,8 @@ for (const s of waitingMerge(await readState())) {
       merged.push(`${s.branch} (ralph.ts check failed; requeued)`);
     } else if (r.exitCode === 0) {
       merged.push(`${s.branch} (merged)`);
+      const slotLog = Bun.file(`${process.cwd()}/logs/slots/slot-${s.id}.log`);
+      await logOutcome(s.task, s.branch, (await slotLog.exists()) ? parseCost(await slotLog.text()).cost : 0);
       await releaseSlot(s.id);
       await $`git branch -D ${s.branch}`.quiet().nothrow();
       continue;
