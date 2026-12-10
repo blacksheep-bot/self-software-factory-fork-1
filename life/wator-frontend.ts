@@ -1,8 +1,9 @@
 import { Sound, detectEvents } from "./sound";
-import { seedWorld, step, counts, FISH, SHARK } from "./wator";
+import { seedWorld, step, counts, riverFords, FISH, SHARK, WALL } from "./wator";
 
 const W = 120, H = 120, SCALE = 5, TICK_MS = 50;
-const seed = Number(new URLSearchParams(globalThis.location?.search ?? "").get("seed")) || Math.floor(Math.random() * 2 ** 31);
+const qs = new URLSearchParams(globalThis.location?.search ?? "");
+const seed = Number(qs.get("seed")) || Math.floor(Math.random() * 2 ** 31);
 const canvas = document.getElementById("c") as HTMLCanvasElement;
 canvas.width = W * SCALE; canvas.height = H * SCALE;
 const ctx = canvas.getContext("2d")!;
@@ -10,14 +11,15 @@ const $ = (id: string) => document.getElementById(id)!;
 $("seed").textContent = String(seed);
 
 const wd = seedWorld(W, H, seed);
+if (qs.get("terrain") === "river") riverFords(wd, seed); // opt-in: /wator?terrain=river
 const snd = new Sound(), fishH: number[] = [], sharkH: number[] = [];
 $("sound").onclick = () => { $("sound").textContent = `sound: ${snd.toggle() ? "on" : "off"}`; };
 function draw() {
   ctx.fillStyle = "#111"; ctx.fillRect(0, 0, canvas.width, canvas.height);
   for (let i = 0; i < wd.kind.length; i++) {
     const k = wd.kind[i];
-    if (k !== FISH && k !== SHARK) continue;
-    ctx.fillStyle = k === FISH ? "#3080ff" : "#ff3030";
+    if (!k) continue;
+    ctx.fillStyle = k === FISH ? "#3080ff" : k === SHARK ? "#ff3030" : "#2a4a2a";
     ctx.fillRect((i % W) * SCALE, Math.floor(i / W) * SCALE, SCALE, SCALE);
   }
   const c = counts(wd);
