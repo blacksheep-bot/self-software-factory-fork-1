@@ -195,7 +195,11 @@ Do this, then stop:
 - Read your mail. Move handled messages to departments/${d}/mailbox/read/.
 - Prioritise your queue: add, rename (filenames sort in order, e.g. 010-name.md) or remove tasks so they serve your goal.
 - If you want another department to do work, write a proposal to proposals/<NNN>-${d}-to-<dept>-<name>.md. Don't write to other departments' queues.
-- You may update the goal in head.md only if a human message asks for it.
+- You may update the goal in head.md only if a human message asks for it.${RESEARCH_DEPTS.includes(d) ? `
+- Leads live in departments/${d}/leads/, one file each (title, status: open/pursue/drop, notes).
+- For each open lead without a queued task, add a worker task to your queue: research it and write a doc under docs/research/.
+- For each open lead whose doc exists in docs/research/, read it and set status to pursue or drop with a note. For pursue, also write a proposal to proposals/<NNN>-${d}-to-<dept>-<name>.md linking the doc.
+- You may add new open leads that serve your goal.` : ""}
 - Commit your changes.`;
   await setStatus({ department: d, task: "head review", role: "head" });
   const hr = await claudeP(headPrompt, "--dangerously-skip-permissions");
