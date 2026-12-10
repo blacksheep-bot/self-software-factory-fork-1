@@ -3,9 +3,13 @@
 import { $ } from "bun";
 import { readdir } from "node:fs/promises";
 import { prioritise, RESEARCH_DEPTS, type DeptQueue } from "./prioritise";
-import { MAX_SLOTS, claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, releaseSlot, running, setPid, waitingMerge } from "./slots";
+import { MAX_SLOTS as DEFAULT_MAX_SLOTS, claimSlot, freeSlotId, isAlive, markWaitingMerge, readState, releaseSlot, running, setPid, waitingMerge } from "./slots";
 
 const SLEEP_MINUTES = 5;
+// Performance tuners edit tuning.json (see PLAN.md "Performance tuners").
+const TUNING: { maxSlots?: number; personalitySlots?: number; personalityChars?: number } =
+  await Bun.file("tuning.json").json().catch(() => ({}));
+const MAX_SLOTS = Math.min(TUNING.maxSlots ?? DEFAULT_MAX_SLOTS, DEFAULT_MAX_SLOTS);
 
 // Kill switch: a STOP file at the repo root halts the factory. Checked first.
 const STOP = "STOP";
@@ -346,8 +350,8 @@ if (merged.length) await logPush(await push());
 // Named agents: agents/<name>.md has up to PERSONALITY_SLOTS bullet lines
 // under "## Personality", each cut to PERSONALITY_CHARS. A task names its
 // agent with "agent: <name>"; else the department's first listed agent.
-const PERSONALITY_SLOTS = 5;
-const PERSONALITY_CHARS = 200;
+const PERSONALITY_SLOTS = TUNING.personalitySlots ?? 5;
+const PERSONALITY_CHARS = TUNING.personalityChars ?? 200;
 const pickAgent = async (body: string, dept: string | undefined) => {
   const named = body.match(/^agent:\s*([\w-]+)/m)?.[1];
   if (named) return named;
@@ -442,7 +446,7 @@ for (const task of picked) {
   const i = task.lastIndexOf("/");
   const dir = task.slice(0, i), file = task.slice(i + 1);
   if (await Bun.file(STOP).exists()) break; // budget spent while reaping
-  if (freeSlotId(await readState()) === null) break;
+  if (freeSlotId(await readState(), MAX_SLOTS) === null) break;
   const slot = await claimSlot(task);
   if (!slot) continue;
   const prompt = await workerPrompt(dir, file);
