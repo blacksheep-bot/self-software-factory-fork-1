@@ -31,6 +31,24 @@ export function fromRows(rows: string[]): Grid {
   return g;
 }
 
+function stamp(w: number, h: number, rows: string[], ox = 1, oy = 1): Grid {
+  const g = emptyGrid(w, h);
+  rows.forEach((row, y) => [...row].forEach((c, x) => {
+    if (c === "#") g.cells[((y + oy) % h) * w + ((x + ox) % w)] = 1;
+  }));
+  return g;
+}
+export const glider = (w = 16, h = 16) => stamp(w, h, [".#.", "..#", "###"]);
+export const blinker = (w = 16, h = 16) => stamp(w, h, ["###"], 1, 2);
+export const soup = (w = 16, h = 16, seed = 1) => randomGrid(w, h, seed);
+
+/** Dropdown options -> seed functions. */
+export const PATTERNS = { glider, blinker, soup } as const;
+export type PatternName = keyof typeof PATTERNS;
+export function seedPattern(name: PatternName, w = 16, h = 16): Grid {
+  return PATTERNS[name](w, h);
+}
+
 export function toRows(g: Grid): string[] {
   const out: string[] = [];
   for (let y = 0; y < g.h; y++) {
