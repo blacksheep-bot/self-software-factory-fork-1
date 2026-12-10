@@ -1,0 +1,10 @@
+# Personality mutation mechanism
+
+status: open
+doc: docs/research/personality-mutation.md
+
+## Notes
+
+From mailbox (personality-mutation.md): add a mechanism for mutating/adjusting agents' personalities.
+PLAN.md says each agent has a personality file with N slots of O characters, loaded at session start, "adjusted (mechanism to be established later)". Performance tuners own personality slots.
+Research: who may mutate (tuners only?), trigger (review of done tasks), mutation format (replace one slot per review), how to evaluate/rollback a mutation, size limits.
