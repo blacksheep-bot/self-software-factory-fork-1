@@ -40,3 +40,9 @@ if (import.meta.main) {
   await Bun.write(OUTCOMES_LOG, scored.map((o) => JSON.stringify(o)).join("\n") + "\n");
   console.log(`scored ${scored.length} outcomes`);
 }
+
+// Requeue: why a branch wasn't merged. Used in the requeue commit and the
+// merged: list in logs/iterations.md.
+export type RequeueReason = "verification failed" | "conflict" | "ralph.ts check failed" | "personality check failed" | "no commit";
+export const requeueEntry = (branch: string, reason: RequeueReason) => `${branch} (requeued; reason: ${reason})`;
+export const requeueCommit = (task: string, branch: string, reason: RequeueReason) => `ralph: requeue ${task} (${branch} not merged; reason: ${reason})`;
