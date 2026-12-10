@@ -351,12 +351,17 @@ for (const s of waitingMerge(await readState())) {
     const r = await $`git merge --no-ff --no-edit ${s.branch}`.quiet().nothrow();
     // Self-repair: a merge must not leave main with a ralph.ts that fails
     // to type check (guardRalph only covers uncommitted edits); undo it.
-    const ok = r.exitCode === 0 && (await $`bun check ralph.ts`.quiet().nothrow()).exitCode === 0;
+    // Personality gate (docs/research/personality-mutation.md): agents/*.md
+    // changes must pass `bun personality.ts` against pre-merge main.
+    const ralphOk = r.exitCode === 0 && (await $`bun check ralph.ts`.quiet().nothrow()).exitCode === 0;
+    const persona = ralphOk ? await $`bun personality.ts HEAD~1`.quiet().nothrow() : null;
+    const ok = ralphOk && persona!.exitCode === 0;
     if (r.exitCode === 0 && !ok) {
       await $`git reset --hard HEAD~1`.quiet().nothrow();
-      errors.push(`merged ralph.ts failed bun check: ${s.branch} merge undone`);
-      await noteOnTask(s.task, `## Not merged: ralph.ts failed bun check after merge (${started})\n\nResume branch \`${s.branch}\`, make \`bun check ralph.ts\` pass on main+branch, then finish the task.`);
-      merged.push(`${s.branch} (ralph.ts check failed; requeued)`);
+      const why = ralphOk ? `personality check failed: ${persona!.stderr.toString().trim()}` : "ralph.ts failed bun check";
+      errors.push(`merged ${why}: ${s.branch} merge undone`);
+      await noteOnTask(s.task, `## Not merged: ${why} (${started})\n\nResume branch \`${s.branch}\`, make \`bun check ralph.ts\` and \`bun personality.ts main\` pass on main+branch, then finish the task.`);
+      merged.push(`${s.branch} (${ralphOk ? "personality" : "ralph.ts"} check failed; requeued)`);
     } else if (r.exitCode === 0) {
       merged.push(`${s.branch} (merged)`);
       await releaseSlot(s.id);
