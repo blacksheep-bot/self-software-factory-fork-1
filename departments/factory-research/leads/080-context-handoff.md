@@ -1,5 +1,5 @@
 # What context is lost between iterations?
-status: open
+status: done
 ## Notes
 Each iteration starts fresh. Survey which facts later iterations had to rediscover.
 
