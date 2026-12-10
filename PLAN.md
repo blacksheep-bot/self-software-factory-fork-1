@@ -36,6 +36,7 @@ The iteration starts: do I have something to do?
 
 1. A new message from the human
    - File it with the appropriate department head, in their mailbox.
+   - Heads may also mail each other directly (`departments/<dept>/mailbox/<from>-<name>.md`) for information, questions and replies. Work requests still go via proposals.
 2. Is work waiting to be merged?
    - Merge.
    - Push main to origin (`git push origin main`). If the push fails, log it and carry on.
@@ -74,6 +75,7 @@ flowchart TD
   Proposals --> Overseer
   Overseer -->|accepted: puts task in| Queue
   Overseer -.->|rejected: mail| Mailbox
+  Head -.->|info, questions, replies| Mailbox
   Queue --> Matrix["Overseer's prioritisation matrix"]
   Overseer -.->|uses| Matrix
   Matrix -->|top task| Slots

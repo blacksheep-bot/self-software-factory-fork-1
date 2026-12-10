@@ -223,6 +223,7 @@ Do this, then stop:
 - Prioritise your queue: add, rename (filenames sort in order, e.g. 010-name.md) or remove tasks so they serve your goal.
 - If your queue is empty after that, either add 1-3 tasks that advance your goal, each ending with a "Done when: ..." line, or write departments/${d}/idle.md giving the reason there is nothing worth doing.
 - If you want another department to do work, write a proposal to proposals/<NNN>-${d}-to-<dept>-<name>.md. Don't write to other departments' queues.
+- To send another department's head information, a question or a reply (not a work request), write departments/<dept>/mailbox/${d}-<name>.md.
 - You may update the goal in head.md only if a human message asks for it.${RESEARCH_DEPTS.includes(d) ? `
 - Leads live in departments/${d}/leads/, one file each (title, status: open/pursue/drop, notes).
 - For each open lead without a queued task, add a worker task to your queue: research it and write a doc under docs/research/. Record the doc path in the lead as a line "doc: docs/research/<name>.md".
