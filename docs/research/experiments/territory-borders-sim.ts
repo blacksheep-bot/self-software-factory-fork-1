@@ -1,3 +1,4 @@
+// @ts-nocheck -- throwaway headless experiment
 // Two species; each tick a random cell copies a random passable neighbour (voter model w/ bias by fertility).
 const N=80;
 type Map={wall:Uint8Array,name:string};
